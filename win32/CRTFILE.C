@@ -11,6 +11,7 @@
 #include "crt.h"
 
 #define IOSLOTS 20
+#define L_tmpnam 9
 #define RDACT 0x400
 #define WRACT 0x800
 #define HEAPFILE 0x1000
@@ -49,6 +50,11 @@ FILE *__cdecl __iob_func(void)
 {
     stdio_init();
     return _iob;
+}
+
+FILE *__cdecl __p__iob(void)
+{
+    return __iob_func();
 }
 
 /* a free FILE: a free slot of _iob or a heap block */
@@ -615,21 +621,35 @@ int __cdecl _fcloseall(void)
     return n;
 }
 
-FILE *__cdecl tmpfile(void)
+/* TMPxxxxx into buf (9 bytes), a new name at each call */
+static char *tmpname(char *buf)
 {
-    char name[16];
     static const char hex[] = "0123456789ABCDEF";
-    FILE *f;
     int i;
     DWORD v = GetTickCount() + tmpcount++;
 
-    name[0] = 'T';
-    name[1] = 'M';
-    name[2] = 'P';
+    buf[0] = 'T';
+    buf[1] = 'M';
+    buf[2] = 'P';
     for (i = 0; i < 5; i++)
-        name[3 + i] = hex[(v >> (4 * i)) & 15];
-    name[8] = 0;
-    f = fopen(name, "w+b");
+        buf[3 + i] = hex[(v >> (4 * i)) & 15];
+    buf[8] = 0;
+    return buf;
+}
+
+char *__cdecl tmpnam(char *buf)
+{
+    static char shared[L_tmpnam];
+
+    return tmpname(buf ? buf : shared);
+}
+
+FILE *__cdecl tmpfile(void)
+{
+    char name[L_tmpnam];
+    FILE *f;
+
+    f = fopen(tmpname(name), "w+b");
     if (f == NULL)
         return NULL;
     f->_tmpfname = malloc(9);

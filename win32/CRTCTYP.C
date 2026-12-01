@@ -42,6 +42,7 @@ typedef struct LConv {
 unsigned short _ctype[257];
 unsigned short *_pctype = _ctype + 1;
 int __mb_cur_max = 1;
+unsigned int __lc_codepage;
 
 static LConv lconv;
 static char dot[] = ".";
@@ -197,6 +198,11 @@ unsigned short *__cdecl __pctype_func(void)
 int __cdecl ___mb_cur_max_func(void)
 {
     return __mb_cur_max;
+}
+
+int *__cdecl __p___mb_cur_max(void)
+{
+    return &__mb_cur_max;
 }
 
 char *__cdecl setlocale(int category, const char *locale)

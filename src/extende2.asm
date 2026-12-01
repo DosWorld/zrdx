@@ -453,7 +453,6 @@ MethodTable0:
         RegFnIndex r_vect, 204h
         RegFnIndex w_asciiz_de, p_dsdx
         RegFnIndex w_asciizc, p_dsdx
-        RegFnIndex w_asciizc_zc, p_dsdx
         RegFnIndex rw_file, 4001h
         RegFnIndex rw_file, 3f00h
       ;read or write file
@@ -558,6 +557,8 @@ MethodTable0:
         TransEntry 5Ah, r_createunic, p_dsdx
         ; create new file
         TransEntry 5Bh, w_asciizc, p_dsdx
+        ; true name (plain form of 7160h)
+        TransEntry 60h, lfn_true, 0
 ;TransEntry 5Ch,                          ;lock region
         ; Get PSP selector
         TransEntry 62h, r_psp, 0
@@ -567,8 +568,8 @@ MethodTable0:
         TransEntry 68h, DosCallErr, 0
         ; Flush file handle
         TransEntry 6Ah, DosCallErr, 0
-        ; open file extended
-        TransEntry 6Ch, w_asciizc_zc, p_dsdx
+        ; open file extended (6C00h: name in DS:SI)
+        TransEntry 6Ch, lfn_open, 0
 
 ;@@eee=0
         DefTransTable int2144Table, 0Fh

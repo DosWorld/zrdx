@@ -120,3 +120,9 @@ unsigned __cdecl _clearfp(void)
     crt_clear87();
     return s;
 }
+
+/* the math functions never call a user handler: ignore it */
+int __cdecl __setusermatherr(void *fn)
+{
+    return 0;
+}

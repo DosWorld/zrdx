@@ -70,7 +70,7 @@ Everything you need is in [`bin/`](bin):
 | `stub-rdf.exe` | the stub for **RDOFF2** (`.rdf`) programs |
 | `zrdxconf.exe` | changes the settings of a bound program |
 | `zrdxdpmi.exe` | standalone **DPMI 0.9 host** (RAW / XMS / VCPI) with the PE loader: `zrdxdpmi PROGRAM.COM`, `zrdxdpmi PROGRAM.EXE` (PE + DLLs) |
-| `*.DLL` | the Win32 layer (8 DLLs, see below); keep them next to the program or in the current directory. `KERNELBA.DLL` is the DLL `KERNELBASE.DLL`: it needs the long name, so LFN must be on the target |
+| `*.DLL` | the Win32 layer (8 DLLs, see below); keep them next to the program or in the current directory. `KERNELBA.DLL` is the DLL `KERNELBASE.DLL`: DOS finds it under the 8.3 name, LFN is not needed |
 
 > ⚠️ `zrdxbind.com` takes the stubs **only from its own directory** (found via the DOS
 > environment block, DOS 3.0+) — keep `zrdxbind.com` and the `stub-*.exe` files together.

@@ -1,0 +1,5 @@
+system nt
+name TNLF.EXE
+file TNLF.OBJ
+option start=_mainCRTStartup
+option nodefaultlibs

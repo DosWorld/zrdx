@@ -188,11 +188,6 @@ int __cdecl _set_new_mode(int mode)
     return 0;
 }
 
-int __cdecl __setusermatherr(void *fn)
-{
-    return 0;
-}
-
 char *__cdecl _get_narrow_winmain_command_line(void)
 {
     return _acmdln;

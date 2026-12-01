@@ -1,0 +1,20 @@
+system nt
+name TMSX.EXE
+file TMSX.OBJ
+option start=_mainCRTStartup
+option nodefaultlibs
+import _exit MSVCRT.exit
+import _strlen MSVCRT.strlen
+import _strcmp MSVCRT.strcmp
+import _strcpy MSVCRT.strcpy
+import _fopen MSVCRT.fopen
+import _fclose MSVCRT.fclose
+import _remove MSVCRT.remove
+import _tmpnam MSVCRT.tmpnam
+import ___p__iob MSVCRT.__p__iob
+import ___p___mb_cur_max MSVCRT.__p___mb_cur_max
+import ___setusermatherr MSVCRT.__setusermatherr
+import __lock MSVCRT._lock
+import __unlock MSVCRT._unlock
+import __iob MSVCRT._iob
+import ___lc_codepage MSVCRT.__lc_codepage

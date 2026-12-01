@@ -444,12 +444,6 @@ r_country:
         or eax, eax
         jne $Rest
         ret
-w_asciizc_zc:
-        cmp byte [ebp + DC_EAX + 0], 0
-        jne ToOldInt1
-        call w_asciizc
-        jz z_c
-        ret
 r_ptr_zc:
         call r_ptr
 z_c:

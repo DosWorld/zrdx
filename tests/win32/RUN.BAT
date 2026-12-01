@@ -185,3 +185,34 @@ wlink @TAMS.LNK > BUILDA2.LOG
 R:\BIN\ZRDXDPMI.EXE TAMS.EXE > TAMS.LOG
 if errorlevel 1 echo TAMS FAILED >> RESULT.LOG
 if not errorlevel 1 echo TAMS OK >> RESULT.LOG
+if exist TMSX.EXE del TMSX.EXE
+wcc386 -zq -s -ecc -bt=nt -fr=TMSX.ERR TMSX.C
+wlink @TMSX.LNK > BUILDG.LOG
+R:\BIN\ZRDXDPMI.EXE TMSX.EXE > TMSX.LOG
+if errorlevel 1 echo TMSX FAILED >> RESULT.LOG
+if not errorlevel 1 echo TMSX OK >> RESULT.LOG
+if exist TNLF.EXE del TNLF.EXE
+wcc386 -zq -s -ecc -bt=nt -fr=TNLF.ERR TNLF.C
+wlink @TNLF.LNK > BUILDH.LOG
+if not exist NL\NUL mkdir NL
+copy TKBS.EXE NL > NUL
+copy TNLF.EXE NL > NUL
+copy KERNEL32.DLL NL > NUL
+copy ..\..\win32\KERNELBA.DLL NL > NUL
+copy TNLF.ASM NL > NUL
+if exist ASMX.EXE copy ASMX.EXE NL > NUL
+if exist ASMX.EXE copy ..\..\win32\MSVCRT.DLL NL > NUL
+ver set 6.22
+config -set dos lfn=false
+cd NL
+R:\BIN\ZRDXDPMI.EXE TKBS.EXE > ..\TKBN.LOG
+R:\BIN\ZRDXDPMI.EXE TNLF.EXE > ..\TNLF.LOG
+if errorlevel 1 echo TNLF FAILED >> ..\RESULT.LOG
+if not errorlevel 1 echo TNLF OK >> ..\RESULT.LOG
+if exist ASMX.EXE R:\BIN\ZRDXDPMI.EXE ASMX.EXE TNLF.ASM -f rdf > ..\ASMN.LOG
+if exist TNLF.RDF echo ASMN OK >> ..\RESULT.LOG
+del KERNELBA.DLL
+R:\BIN\ZRDXDPMI.EXE TKBS.EXE > ..\TKBM.LOG
+cd ..
+config -set dos lfn=true
+ver set 7.1

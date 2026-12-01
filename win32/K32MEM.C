@@ -199,6 +199,21 @@ DWORD WINAPI VirtualQuery(const void *addr, MemInfo *mi,
     return sizeof(MemInfo);
 }
 
+/* no page protection in ZRDX: report what VirtualQuery shows */
+BOOL WINAPI VirtualProtect(void *addr, DWORD size, DWORD prot,
+                           DWORD *old)
+{
+    W32T("VirtualProtect");
+    W32V("q", addr);
+
+    if (old == NULL) {
+        w32_seterr(ERROR_INVALID_PARAMETER);
+        return FALSE;
+    }
+    *old = 4;
+    return TRUE;
+}
+
 void w32_memfree(void)
 {
     VChunk *c = vhead, *n;

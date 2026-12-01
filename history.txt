@@ -1,3 +1,14 @@
+After 0.53OSE
+- No-LFN DOS: the extender translates the plain INT 21h AH=60h
+  (true name) and AX=6C00h (extended open, name in DS:SI), so
+  GetFullPathNameA/CreateFileA work without the LFN API (ASM.EXE
+  ran silently); the 8.3 KERNELBA.DLL is found for
+  KERNELBASE.DLL (docs/WIN32.MD; test tests/win32/TNLF.C).
+- Win32 DLLs: new exports for 32-bit MinGW programs: KERNEL32
+  VirtualProtect; MSVCRT __p__iob, __lc_codepage (data),
+  __p___mb_cur_max, __setusermatherr, _lock, _unlock, tmpnam
+  (docs/WIN32.MD; test tests/win32/TMSX.C).
+
 Version 0.51OSE
 - The project is moved to free tools: the assembler sources are rewritten for
   NASM 0.98.39, the stub is linked with Watcom wlink, aligner, bin2asm and

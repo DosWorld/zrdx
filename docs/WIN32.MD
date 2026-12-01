@@ -111,8 +111,12 @@ forwarders (api-ms-win-crt-*).
     forwarders, so win32/GENFWD.PY writes a code-less DLL whose
     exports forward "KERNEL32.name" (source: the export list of
     KERNEL32.LNK; output: win32/KERNELBA.DLL, installed as
-    KERNELBASE.DLL, a long name that needs the LFN API). Test:
-    tests/win32/TKBS.C.
+    KERNELBASE.DLL). Without LFN (DOS 6.22, "ver set 6.22" and
+    lfn=false in DOSBox-X) DOS cuts the long name in the plain
+    open to KERNELBA.DLL, so the 8.3 file is enough; a missing
+    DLL stops with "ZRDX loader error: can't open PE DLL:
+    KERNELBASE.DLL". Test: tests/win32/TKBS.C (also run
+    without LFN by tests/win32/RUN.BAT, logs TKBN.LOG, TKBM.LOG).
 14. NTDLL.DLL (task 212, NTDLL.C): RtlUnwind, Rtl(Get|Set)
     LastWin32Error, RtlFill/Zero/MoveMemory, Rtl(Allocate|Free|
     ReAllocate)Heap over KERNEL32, RtlGetVersion (10.0.10240, the
@@ -314,7 +318,41 @@ K32CON.C added; TTXT.C checks each new one).
   cursor come from the BIOS data area (0040:004A, 0050, 0084).
   Console modes and attributes are stored, not applied; the code
   pages of the console are stored.
-- INT 21h AH=60h (true name) fails in this environment; the LFN
-  form 7160h works, so file name calls try it first. The true name
-  call may write 260 characters: buffers need 270 bytes (a 132
-  byte buffer corrupted the stack of GetModuleFileName).
+- The extender translates the plain AH=60h (true name) like
+  7160h and the plain AX=6C00h (open, name in DS:SI) like 716Ch
+  (before, both failed without LFN: GetFullPathNameA and
+  CreateFileA got an untranslated pointer, so a program such as
+  ASM.EXE printed only the banner). Test: tests/win32/TNLF.C,
+  run under "ver set 6.22" with lfn=false; with ZRDX_ASMEXE set
+  CHECK.PY also assembles a file with that ASM.EXE.
+  The true name call may write 260 characters: buffers need 270
+  bytes (a 132 byte buffer corrupted the stack of
+  GetModuleFileName).
+
+## Exports for MinGW programs (after 0.53OSE)
+
+MinGW built tools (ASM.EXE, ASMLIB.EXE, TA2NASM.EXE) import
+these; TMSX.C calls each of them through the DLL.
+
+- KERNEL32 VirtualProtect: ZRDX has no page protection, so the
+  call succeeds and reports the old protection as VirtualQuery
+  shows it (PAGE_READWRITE, 4); a NULL old-protection pointer
+  fails with ERROR_INVALID_PARAMETER (87), as on Windows.
+- MSVCRT _lock and _unlock do nothing: ZRDX runs one thread (no
+  CreateThread), so nothing can contend for a CRT lock.
+- MSVCRT __p__iob returns _iob (the same array the _iob data
+  export gives); __p___mb_cur_max points to __mb_cur_max (1);
+  __lc_codepage is a data export, 0 (the C locale).
+- MSVCRT tmpnam: names TMPxxxxx made by the same builder as
+  tmpfile (a new name at each call, L_tmpnam is 9). tmpnam(NULL)
+  returns a static buffer, tmpnam(buf) writes buf. The file is
+  not created.
+- __setusermatherr moved from CRTUCRT.C to CRTMATH.C and is
+  exported by the common list (CRTCOM.LNK), so MSVCRT has it
+  too; the math functions never call a user handler.
+
+Known limit: ZRDX never sets CR4.OSFXSR, and DOSBox-X stops a
+program at the first SSE2 instruction (movq xmm0,m64 tested with
+cputype auto, pentium_iii, experimental). A MinGW program must
+be built without SSE (-mno-sse -mno-sse2) to run under ZRDX in
+DOSBox-X; ASM.EXE of 2026-11-01 has 149 SSE instructions.

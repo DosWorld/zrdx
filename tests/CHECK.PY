@@ -21,7 +21,7 @@ WIN32_CASES = ("T1", "W", "TAPI", "WB", "TPROC", "TTEB",
                "TNTD", "TADV", "TSHL", "TMFN", "TMFB", "TAMS",
                "TSEHX", "TMEM", "TFS", "TTXT", "TCRT", "TIO",
                "TFILE", "TFMT", "TSCAN", "TLIB", "TMATH",
-               "TWCS", "TUCRT")
+               "TWCS", "TUCRT", "TMSX", "TNLF")
 TOOLS = ("zrdxbind.com", "zrdxconf.exe", "stub-le.exe",
          "stub-pe.exe", "stub-pmx.exe", "stub-rdf.exe",
          "zrdxdpmi.exe")
@@ -329,6 +329,9 @@ echo FAILED > STATUS.LOG
              str(ROOT / "win32/KERNEL32.LNK"),
              str(work / "tests/win32/KERNELBASE.DLL"),
              "KERNELBASE.DLL"], ROOT)
+    asmx = os.environ.get("ZRDX_ASMEXE")
+    if asmx:
+        shutil.copy2(asmx, work / "tests/win32/ASMX.EXE")
     ccdir = os.environ.get("ZRDX_CCDIR")
     if ccdir:
         stage_cc(Path(ccdir), work / "tests/win32/CC")
@@ -476,11 +479,18 @@ echo FAILED > STATUS.LOG
                       ("TMATH.LOG", "MATH: ok"),
                       ("TWCS.LOG", "WCS: ok"),
                       ("TAMS.LOG", "UCRT: ok"),
-                      ("TUCRT.LOG", "UCRT: ok")):
+                      ("TUCRT.LOG", "UCRT: ok"),
+                      ("TMSX.LOG", "MSX: ok"),
+                      ("TKBN.LOG", "KBS: ok"),
+                      ("TNLF.LOG", "NLF: ok"),
+                      ("TKBM.LOG", "ZRDX loader error: can't "
+                       "open PE DLL: KERNELBASE.DLL")):
         text = (work / "tests/win32" / log).read_text(
             errors="replace").replace("\r\n", "\n")
         if want.replace("\r\n", "\n") not in text:
             errors.append("win32 " + log + " lacks " + want)
+    if asmx and "ASMN OK" not in win:
+        errors.append("win32 ASM.EXE without LFN failed")
     if ccdir:
         for name in ("CCRET", "CCPRN", "CCLIB"):
             if (

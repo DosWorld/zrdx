@@ -193,6 +193,16 @@ int *__cdecl __p__commode(void)
     return &_commode;
 }
 
+/* ZRDX runs one thread (no CreateThread), nothing can contend
+   for the CRT locks: _lock/_unlock have nothing to do */
+void __cdecl _lock(int n)
+{
+}
+
+void __cdecl _unlock(int n)
+{
+}
+
 #define PUT(c) do { if (argv) *o = (c); o++; } while (0)
 
 /* the command line is split by the documented quoting rules:
