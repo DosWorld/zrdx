@@ -1,5 +1,5 @@
-"""Run source-built DPMI fixtures in a private FreeDOS/QEMU disk
-image.
+"""Run source-built DPMI fixtures in QEMU: private copy of the
+FreeDOS boot floppy plus a fresh FAT16 test disk.
 """
 import argparse
 import hashlib
@@ -15,8 +15,8 @@ import time
 
 ROOT = Path(__file__).resolve().parents[2]
 CFG = runpy.run_path(str(ROOT / "tests/dpmi/ZRCFG.PY"))
-Fat16 = runpy.run_path(str(ROOT
-                           / "tests/dpmi/FAT16.PY"))["Fat16"]
+QDISK = runpy.run_path(str(ROOT / "tests/dpmi/QDISK.PY"))
+Fat16 = QDISK["Fat16"]
 CATALOG = runpy.run_path(str(ROOT / "tests/dpmi/CATALOG.PY"))
 EXPECTED = dict(CATALOG["BOUND"], HOST=None)
 NATIVE_CASES = CATALOG["NATIVE"]
@@ -42,7 +42,7 @@ def main():
     parser.add_argument("--qemu", required=True, type=Path)
     parser.add_argument("--image", type=Path,
                         default=os.environ.get("ZRDX_DISK"),
-                        help="seed FAT16 image (default "
+                        help="boot floppy seed (default "
                              "$ZRDX_DISK)")
     parser.add_argument("--fixtures", required=True, type=Path)
     parser.add_argument("--work", required=True, type=Path)
@@ -70,16 +70,16 @@ def main():
     CFG["check_scratch"](work)
     work.mkdir(parents=True, exist_ok=True)
     disk = work / "TEST.IMG"
-    if disk.resolve() == args.image.resolve():
-        raise ValueError("cannot overwrite source image")
-    shutil.copyfile(args.image, disk)
-    volume = Fat16(disk, writable=True)
+    head = ["DOS=LOW", "FILES=40", "BUFFERS=20"]
+    if args.icount:
+        head += ["SWITCHES=/F"]
+    volume, inputs, drives = QDISK["prepare"](
+        args.image, work, args.profile, head)
     available = dict(EXPECTED, **NATIVE_CASES, **AUX_CASES,
                      **SWAP_CASES, **VENDOR_CASES)
     cases = {
         name: available[name] for name in dict.fromkeys(
             ["HOST"] + args.case)} if args.case else EXPECTED
-    inputs = {}
     fixture_manifest = args.fixtures.parent.parent / "D09.JSN"
     if "CONTROL" in cases and fixture_manifest.exists():
         built_profile = json.loads(
@@ -159,31 +159,13 @@ def main():
                        check=True)
         volume.put_root("LMKD.COM",
                         (work / "LMKD.COM").read_bytes())
-    config = ["DOS=LOW", "FILES=40", "BUFFERS=20"]
-    if args.icount:
-        config += ["SWITCHES=/F"]
-    driver = {"raw": None, "xms": "HIMEMX.EXE",
-              "vcpi": "JEMMEX.EXE"}[args.profile]
-    if driver:
-        config += ["DEVICE=C:" + chr(92) + "FREEDOS" + chr(92)
-                   + "BIN" + chr(92) + driver
-                   + (" NOEMS X=TEST NOVME NOINVLPG" if args.
-                      profile == "vcpi" else "")]
-        inputs[driver] = hashlib.sha256(
-            volume.get("FREEDOS/BIN/" + driver)).hexdigest()
-    config += [
-        r"SHELL=C:\COMMAND.COM C:\ /E:1024 /P=C:\FDAUTO.BAT"]
-    volume.put_root("FDCONFIG.SYS",
-                    ("\r\n".join(config)
-                     + "\r\n").encode("ascii"))
     batch = ["@echo off", "C:", "cd " + chr(92)]
     swap = any(name in SWAP_CASES for name in cases)
     if swap:
         batch += ["mkdir ZTMP", "set TEMP=C:" + chr(92) + "ZTMP"]
     if "SWAPK" in cases:
         longdir = "C:" + chr(92) + "Long Swap Directory"
-        batch += ["C:" + chr(92) + "FREEDOS" + chr(92) + "BIN"
-                  + chr(92) + "DOSLFN.COM",
+        batch += ["A:" + chr(92) + "DOSLFN.COM",
                   "LMKD.COM " + longdir]
     for number, name in enumerate(cases):
         if name == "SWAPK":
@@ -210,10 +192,6 @@ def main():
     volume.put_root("FDAUTO.BAT",
                     ("\r\n".join(batch)
                      + "\r\n").encode("ascii"))
-    inputs["KERNEL.SYS"] = hashlib.sha256(
-        volume.get("KERNEL.SYS")).hexdigest()
-    inputs["COMMAND.COM"] = hashlib.sha256(
-        volume.get("COMMAND.COM")).hexdigest()
     volume.file.close()
     command = [str(args.qemu), "-machine",
                os.environ.get("ZRDX_QEMU_MACHINE", "pc"),
@@ -221,10 +199,7 @@ def main():
                os.environ.get("ZRDX_QEMU_CPU", "pentium"),
                "-m", str(args.mem), "-display", "none",
                "-serial", "none", "-monitor", "stdio",
-               "-drive",
-               "file=" + str(disk) + ",format=raw,if=ide",
-               "-boot", "c",
-               "-no-reboot", "-device",
+               *drives, "-no-reboot", "-device",
                "isa-debug-exit,iobase=0xf4,iosize=0x04"]
     if args.icount:
         command += ["-icount", "shift=3,align=off,sleep=off"]

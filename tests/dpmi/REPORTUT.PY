@@ -127,6 +127,8 @@ class Evidence(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'relative'):
                 R['generate'](root)
 
+    @unittest.skipUnless((ROOT / 'docs/EVID').is_dir(),
+                         'docs/EVID archive not present')
     def test_archived_formats(self):
         with (ROOT / 'tests/dpmi/RUNS.TSV').open() as source:
             for row in csv.DictReader(source, delimiter='\t'):

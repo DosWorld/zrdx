@@ -4,7 +4,7 @@
 ; PE export lookup by name or ordinal (PEMAX only). Names are
 ; case sensitive. The export arrays are checked on every lookup.
 ; Errors (EAX, CF set): 3 bad image, 5 bad handle, 6 symbol not
-; found, 10 forwarder loop. See docs/PEABI.MD.
+; found, 10 forwarder loop. See docs/SDK.MD.
 
 ;es flat, ecx = image size, edi = export directory (flat).
 ;Checks that array [dir + %2] of dir[%1] elements of 1 << %3

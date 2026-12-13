@@ -872,6 +872,8 @@ static void bind_file(long payload_end)
         } else if (hdr[0] == 'L' && hdr[1] == 'E') {
             if (count < 0x84U)
                 goto bad_header;
+            if (U32(hdr, 0x28) != 0x1000UL)
+                goto bad_header;
             msize = (U32(hdr, 0x14) << 12) + U32(hdr, 0x80) -
                     ((unsigned long)((0U - U16(hdr, 0x2C)) & 0xFFFU)) -
                     prev_msize;

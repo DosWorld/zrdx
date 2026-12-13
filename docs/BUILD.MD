@@ -13,7 +13,8 @@ C/link tools. TP7, FPC and emu2 do not build this project.
 - Open Watcom (drive D:): WATCOM\BINW with WMAKE, WLINK, WCL/WCL386
   (tested with version 2.0 beta dated 2025-03-21); the directory is
   WATCOM, not WATCOME.
-- Optional: QEMU (tested with 10.1.2) and a FAT16 FreeDOS seed image.
+- Optional: QEMU (tested with 10.1.2 and 11.1.1); the FreeDOS boot
+  floppy seed ships as assets/FD14.IMG.
 
 The runners read the host settings from environment variables; nothing
 is hard-coded. Missing required settings stop the run with a message.
@@ -25,7 +26,7 @@ is hard-coded. Missing required settings stop the run with a message.
 | ZRDX_DRIVE_D | folder mounted as D: (Open Watcom) | required |
 | ZRDX_DOSBOX | dosbox-x executable | dosbox-x from PATH |
 | ZRDX_SCRATCH | root of all scratch trees; --work must be inside | /tmp |
-| ZRDX_DISK | FreeDOS FAT16 seed image for QEMU (QCHECK.PY --image) | none |
+| ZRDX_DISK | FreeDOS boot floppy seed for QEMU (QCHECK.PY --image); assets/FD14.IMG | none |
 | ZRDX_CCDIR | folder with CC32W.EXE, LINK32W.EXE, LIB32W.EXE, include\, lib\ (task 184) | cases skipped |
 
 ```sh
@@ -57,6 +58,15 @@ DOS startup sets WATCOM=D:\WATCOM, INCLUDE=D:\WATCOM\H,
 EDPATH=D:\WATCOM\EDDAT and PATH=C:\BIN;D:\WATCOM\BINW;Z:\;Z:\SYSTEM;Z:\BIN.
 It replaces the actual [autoexec] section, avoiding C:\AUTOEXEC.BAT,
 which starts interactive tools/HX and deletes temporary files.
+
+Expected result on the macOS host (2026-12-13, DOSBox-X 2024.03.01):
+CHECK.PY ends FAILED only on the RLINK-linked RDF cases T06/T24
+(BACKLOG B03); every other suite passes. Two DOSBox-X host quirks are
+handled in code/tests: INT 21h 7160h returns "X:\\" for "X:\"
+(GetFullPathNameA collapses it, see WIN32.MD), and on a non-Windows
+host SetFileAttributes stores attributes in a .DBLOCALFILE_ATR_<name>
+sidecar whose size DOSBox-X then reports for <name> (TWFS.C sets
+attributes on a separate file).
 SDL dummy video/audio permit unattended use; core=auto, cycles=max,
 lfn=true and the copied 32 MB memory setting are used. --core selects
 auto/normal/dynamic/full; --lfn selects true/false/auto in the private
@@ -112,12 +122,19 @@ to run a native client; the host owns discovery only for that command.
 The first successful client fixes VM bitness. Do not mix 16/32-bit
 clients within one host invocation. A new invocation is a new VM.
 
---profile raw/xms/vcpi selects backend setup. With --qemu, QCHECK.PY uses
-a private FreeDOS disk image, with HIMEMX for XMS and JEMMEX for VCPI.
+--profile raw/xms/vcpi selects backend setup. With --qemu, QCHECK.PY boots
+a private copy of the FreeDOS boot floppy (A:), with HIMEMX for XMS and
+JEMMEX for VCPI, and runs the fixtures on a fresh blank 200 MB FAT16 test
+disk (C:, sparse, created in --work by tests/dpmi/QDISK.PY; QPE.PY too).
 The QEMU executable is an explicit dependency, not shipped by the repo.
 Current evidence uses source-built QEMU 10.1.2, -cpu pentium and 32 MB.
-The disk seed is $ZRDX_DISK (or --image); it is copied,
-not modified. QCHECK.PY accepts --image for another compatible FAT16 seed.
+The floppy seed is $ZRDX_DISK (or --image); it is copied, not modified,
+and the runner writes FDCONFIG.SYS onto the copy. The repo ships it:
+assets/FD14.IMG (1.44 MB FAT12, FreeDOS 1.4 KERNEL.SYS, COMMAND.COM,
+HIMEMX.EXE, JEMMEX.EXE, DOSLFN.COM, CP437UNI.TBL in the root), e.g.
+ZRDX_DISK=assets/FD14.IMG or --image assets/FD14.IMG. It was built by
+tests/dpmi/MKFDD.PY (FORMAT and SYS run in QEMU from a FreeDOS 1.4 HDD
+image); tests/dpmi/FATUT.PY tests the FAT12/FAT16 helper.
 NATIVE.JSN/RESULT.JSN record source/input hashes, provider and failures.
 
 The native suite now has 55 cases, including IRQ16/32 suspended-kernel
@@ -324,8 +341,8 @@ REFRUN.PY --work /tmp/ZRDXREF --fixtures /tmp/PORTABLE --bound
 /tmp/ZRDXWORK. The --bound argument names a qualified CHECK work tree;
 LE/RDF status 42 and quiet PE/PROBE output are checked under HDPMI32.
 RUNS.TSV and REPORT.PY check input hashes and gate completeness; SIZES.PY
-and PERF.PY generate size and latency records in scratch. No generated
-fixture is an input source.
+writes D09SIZE.TSV into its --work directory and PERF.PY generates
+latency records, both in scratch. No generated fixture is an input source.
 
 ## Qualification records
 
@@ -336,7 +353,9 @@ live under `tests/dpmi/` and describe the release gates, clause assertions, and
 directories). When an archived `docs/EVID` campaign manifest tree is present,
 `REPORTUT.PY`, `REPORT.PY`, and `LEDGER.PY` validate gate completeness,
 anchors, and fixture evidence; `PERF.PY --before DIR1 --after DIR2` compares
-matched QEMU `icount` runs.
+matched QEMU `icount` runs. Without the archive, `REPORT.PY` and `PERF.PY` (default input)
+print "skipped: docs/EVID archive not present" and exit 0, and
+`REPORTUT.PY` skips its archive test.
 MANUAL-CONTRACTS labels are reviewed links, not an automated proof of full
 conformance. ASSERT.TSV distinguishes standard, host-policy and cpu-contract
 entries; there are 28 current assertions.
@@ -434,7 +453,7 @@ The vendor entry (task 149) is built only with %assign VENDOR 1
 in src/segdefs.asm. To test it on QEMU (RAW, XMS, VCPI):
 
     python3 tests/dpmi/VENDRUN.PY --qemu <qemu-system-i386>
-        --image <FreeDOS image> --work <dir in ZRDX_SCRATCH>
+        --image assets/FD14.IMG --work <dir in ZRDX_SCRATCH>
 
 It copies the tree, enables VENDOR, runs CHECK.PY and then the
 VENDOR fixture on each profile. The native host is not built
@@ -446,7 +465,7 @@ SWAP builds are not part of the ordinary build. To check the
 demand-paging code on QEMU (RAW and XMS, 8 MB guest):
 
     python3 tests/swap/SWAPRUN.PY --qemu <qemu-system-i386>
-        --image <FreeDOS image> --work <dir in ZRDX_SCRATCH>
+        --image assets/FD14.IMG --work <dir in ZRDX_SCRATCH>
 
 It copies the tree, enables SWAP, runs CHECK.PY, builds the
 SWAPT fixture with the SWAP stub and runs it with QCHECK.PY

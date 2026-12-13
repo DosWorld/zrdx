@@ -46,6 +46,18 @@ def main():
         assert code == 0 and len(out) == 1536 + 16, "tail size"
         assert out[1536:] == tail[-16:], "tail kept"
         assert out[64:1056] == orig()[32:], "tail load bytes"
+        hi = bytearray(orig())
+        struct.pack_into("<H", hi, 6, 0)
+        struct.pack_into("<H", hi, 24, 0x44)
+        hi[0x3C:0x40] = b"\xAA" * 4
+        hi += bytes(range(1, 17))
+        code, out = align(exe, tmp, "HIGH.EXE", hi, 1536)
+        assert code == 0 and len(out) == 1536 + 16, "high size"
+        assert struct.unpack_from("<I", out, 0x3C)[0] == 1536, \
+            "high 3Ch"
+        assert not any(out[1024:1536]), "high padding"
+        assert out[1536:] == bytes(range(1, 17)), "high tail"
+        assert out[0x40:1024] == hi[0x40:1024], "high image"
         bad = bytearray(orig())
         struct.pack_into("<H", bad, 8, 0xf000)
         code, out = align(exe, tmp, "HEAD.EXE", bad, 1536)

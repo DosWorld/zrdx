@@ -425,3 +425,93 @@ chronological order.
   - Completed code review of all changes, moved T44-T46 to docs/HISTORY.TXT,
     cleared Active Tasks in docs/BACKLOG.TXT, removed docs/RESUME.TXT and its
     resume link in CLAUDE.md, and verified tests/build/DOCCHECK.PY.
+
+[T47] Fix aligner e_lfanew/padding for RelocOff >= 40h (2026-12-13)
+  - src/aligner/aligner.c: process() now writes 3Ch = nl and
+    zeroes [image end, nl) on every path, not only after
+    repack(); shipped stubs are byte-identical.
+  - tests/mz/ALIGN.PY: HIGH.EXE case (RelocOff 44h + overlay).
+
+[T48] zbind rejects LE page size != 1000h (2026-12-13)
+  - src/binder/zbind.c bind_file() checks LE field 28h; new
+    host test tests/bind/LEPAGE.PY; rebuilt bin/zbind.exe and
+    bin/zbind32w.exe (other binaries rebuilt identical).
+  - tests/CHECK.PY: only failure is win32 TWFS step 53, which
+    a baseline run without T47/T48 reproduces (see B10).
+
+[T49] Remove dead sources and stray build output (2026-12-13)
+  - Deleted src/zrxdpmi.asm, src/vmm.asm, src/new.txt,
+    tests/dpmi/__pycache__ and tests/mem/*.exe.
+
+[T50] Fix references to deleted documents (2026-12-13)
+  - Source comments now cite SDK.MD, ZLL.MD, WIN32.MD,
+    BUILD.MD or D09ABI.MD; NATPE/SWAPDES references dropped.
+  - tests/build/DOCCHECK.PY also scans src/, win32/, sdk/ and
+    tests/ (TOOLS.JSN allowed only in the archive readers).
+
+[T51] Report tools skip without the docs/EVID archive (2026-12-13)
+  - tests/dpmi/REPORT.PY and PERF.PY print "skipped" and exit 0;
+    REPORTUT.PY skips its archive test (was 56 errors).
+
+[T52] Code review of T47-T51 and root-rules note (2026-12-13)
+  - Reviewed all changes; fixed PERF.PY so --after without
+    --before is an error even without the archive.
+  - docs/README.MD: root /Users/admin/dosbox-x/CLAUDE.md rules
+    do not apply to zrdx, except voice calls via say.cmd.
+
+[T53] GetFullPathNameA collapses repeated backslashes (2026-12-13)
+  - B10: DOSBox-X INT 21h 7160h CL=0 gives "T:\\" for "T:\", so
+    _wstat(root) failed (TWFS step 53); win32/K32FS.C now
+    collapses runs of '\' (UNC prefix kept); bin/KERNEL32.DLL
+    rebuilt (old copy kept in scratch).
+
+[T54] TWFS checks _wfullpath of the drive root (2026-12-13)
+  - tests/win32/TWFS.C: _wfullpath("<drive>:\") == "<drive>:\".
+
+[T57] TWFS attribute checks use a separate file (2026-12-13)
+  - B11: on a non-Windows host DOSBox-X 2024.03.01 keeps
+    attributes in a .DBLOCALFILE_ATR_* sidecar and then reports
+    its size for the file; TWFS.C now sets attributes on
+    WFind_Dir_Long\Attr_Long.dat, so the *.txt find is clean.
+
+[T55] Full tests/CHECK.PY run after T53-T57 (2026-12-13)
+  - TWFS "WFS: ok", all win32 and binder suites OK; the final
+    stage now runs, and its only failures are RDF T06/T24
+    (RLINK, B03).
+
+[T56] Code review of T53-T57 (2026-12-13)
+  - No findings; docs/WIN32.MD documents the normalization.
+
+[T58] SIZES.PY writes D09SIZE.TSV into --work (2026-12-13)
+  - B09: tests/dpmi/SIZES.PY no longer writes docs/D09SIZE.TSV;
+    docs/BUILD.MD names the --work location.
+
+[T59] Host test tests/dpmi/SIZESUT.PY (2026-12-13)
+  - Runs SIZES.PY with nasm in scratch; checks the TSV rows and
+    that docs/D09SIZE.TSV is not created.
+
+[T60] Code review of T58-T59 (2026-12-13)
+  - No findings; reflowed the BUILD.MD sentence.
+
+[T61] Boot floppy seed assets/FD14.IMG (2026-12-13)
+  - tests/dpmi/MKFDD.PY formats a 1.44 MB FAT12 floppy and runs
+    FreeDOS 1.4 SYS in QEMU from the big HDD seed, then copies
+    HIMEMX, JEMMEX, DOSLFN and CP437UNI.TBL to it.
+
+[T62] FAT16.PY reads/writes FAT12 and bare images (2026-12-13)
+  - Also Fat16.create(): sparse blank partitioned FAT16 disk.
+
+[T63] QEMU runners boot from the floppy (2026-12-13)
+  - New tests/dpmi/QDISK.PY (shared by QCHECK.PY and QPE.PY):
+    floppy copy with FDCONFIG.SYS on A:, fixtures on a fresh
+    200 MB FAT16 C: in --work; DOSLFN runs from A:.
+
+[T64] Floppy verification (2026-12-13)
+  - tests/dpmi/FATUT.PY (host). MATRIX (scratch copy without the
+    CHECK step) on assets/FD14.IMG: same 58/58/56 native and
+    18x3 bound cases as on the HDD seed, all PASS; SWAPRUN (scratch
+    copy, see B13) SWAPT/F/C/K/N PASS on RAW and XMS.
+
+[T65] HDD seed removed, docs, review (2026-12-13)
+  - Deleted assets/hdd-fd14.img; docs/BUILD.MD, ZRCFG.PY and
+    QPE.PY describe the floppy scheme; review found no issues.

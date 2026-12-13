@@ -7,6 +7,7 @@ import json
 from pathlib import Path
 import re
 import runpy
+import sys
 
 ROOT = Path(__file__).resolve().parents[2]
 CATALOG = runpy.run_path(str(ROOT / "tests/dpmi/CATALOG.PY"))
@@ -191,4 +192,7 @@ def generate(root=ROOT):
 
 
 if __name__ == "__main__":
+    if not (ROOT / "docs/TOOLS.JSN").is_file():
+        print("skipped: docs/EVID archive not present")
+        sys.exit(0)
     generate()

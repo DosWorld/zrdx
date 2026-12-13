@@ -1,7 +1,7 @@
 ;             This file is part of the ZRDX OSE project
 ;                     (C) 2026, Viacheslav Komenda
 ;
-; Optional swap paging for RAW and XMS (docs/SWAPDES.MD).
+; Optional swap paging for RAW and XMS.
 ; Built only with %assign SWAP 1 in segdefs.asm.
 ;
 ; PTE bits: 200h = pageable client page, 400h = swapped (P=0,

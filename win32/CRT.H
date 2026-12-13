@@ -2,7 +2,7 @@
  * This file is part of the ZRDX OSE project
  * (C) 2026, Viacheslav Komenda
  *
- * Definitions of MSVCRT.DLL (docs/MSVCRT.MD): the C runtime
+ * Definitions of MSVCRT.DLL (docs/WIN32.MD): the C runtime
  * functions are plain cdecl; the KERNEL32 functions it imports
  * are stdcall (the declarations below match KERNEL32.DLL).
  */

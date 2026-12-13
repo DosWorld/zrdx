@@ -71,12 +71,7 @@ static int repack(unsigned long image_len, unsigned nl,
     memmove(buffer + 0x40, buffer + h->RelocOff, h->nRelocs * 4);
     memset(buffer + 0x1C, 0, 0x40 - 0x1C);
     strcpy(buffer + 0x1C, "Zurenava DOS extender v0.54OSE");
-    memset(buffer + off + data, 0, BUFSIZE - off - data);
     h->RelocOff = 0x40;
-    buffer[0x3C] = (char)nl;
-    buffer[0x3D] = (char)(nl >> 8);
-    buffer[0x3E] = 0;
-    buffer[0x3F] = 0;
     h->hSize = off / 16;
     return 0;
 }
@@ -123,6 +118,11 @@ static int process(int handle, unsigned nl)
         fprintf(stderr, "aligner: %s needs %u bytes, limit %u\n",
                 "the stub", need, nl);
     if (rc == 0) {
+        memset(buffer + need, 0, BUFSIZE - need);
+        buffer[0x3C] = (char)nl;
+        buffer[0x3D] = (char)(nl >> 8);
+        buffer[0x3E] = 0;
+        buffer[0x3F] = 0;
         h->n = (nl + 511) / 512;
         h->r = nl % 512;
         rc = store(handle, nl, tail, tail_len);

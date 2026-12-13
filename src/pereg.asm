@@ -5,7 +5,7 @@
 ; Records live in chunks of 8192 bytes (DPMI blocks): a 16-byte
 ; header (next, count, handle) and 63 records of 128 bytes.
 ; Only the chunk list head sits in EData. Names are upper case
-; base names, at most 31 characters. See docs/PEABI.MD.
+; base names, at most 31 characters. See docs/SDK.MD.
 
 RegChunk equ 8192
 RegPerChunk equ 63
@@ -777,7 +777,7 @@ PETlsFreeAll:
 ;program),
 ;8 SetEntryFS (EDX = selector the program starts with in FS),
 ;9 TlsTable (EAX = the array for FS:[2Ch], one block per module).
-;Other functions: CF set, EAX = 1. See docs/PEABI.MD.
+;Other functions: CF set, EAX = 1. See docs/SDK.MD.
         DPROC PEVendor
         pushad
         push ds

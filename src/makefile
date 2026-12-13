@@ -17,7 +17,7 @@
 #                              binder\. On Windows, run build.bat
 #                              or pass HOSTCC="wcl386 -zq -ox -bt=nt -l=nt".
 #   Stubs are packed to 14 KB, stub-pmx to 18 KB; see
-#   docs/D09WORK.MD and docs/BUILD.MD.
+#   docs/BUILD.MD.
 #   wmake install              copy binder\ tools/stubs, zconf.exe,
 #                              zconf32w.exe and zrdxdpmi.exe to
 #                              ..\bin
@@ -161,7 +161,6 @@ zrdxru.exe: zrdxrdf0.exe aligner.exe makefile
 	aligner.exe zrdxru.exe $(PSTUBSZ)
 
 # Product: host + PE loader + DLL service in one image
-# (NATPE.MD).
 zrdxdpmi.exe: zrdxnp.obj
 	$(WLINK) name zrdxdpmi.exe format dos file zrdxnp.obj
 

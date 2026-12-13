@@ -5,7 +5,7 @@
 ; PEBind loads every missing dependency of the registered
 ; modules (iteratively, so cycles and imports from the main EXE
 ; need no recursion) and then fills the import address tables.
-; It runs on the application stack. See docs/PEABI.MD.
+; It runs on the application stack. See docs/ZLL.MD.
 
 ;Frame of PEBind, ebp = its start (the PELoadCtx comes first).
 FDir equ PECtxSize

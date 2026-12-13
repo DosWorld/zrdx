@@ -1,4 +1,5 @@
-"""Run the PE/DLL fixtures in a private FreeDOS/QEMU disk image.
+"""Run the PE/DLL fixtures in QEMU (FreeDOS boot floppy copy
+plus a fresh FAT16 test disk, see QDISK.PY).
 
 --fixtures is the tests/pe folder of a CHECK.PY scratch run (it
 holds the bound NAME.P1/NAME.P2 programs and the DLL files).
@@ -15,8 +16,8 @@ import time
 
 ROOT = Path(__file__).resolve().parents[2]
 CFG = runpy.run_path(str(ROOT / "tests/dpmi/ZRCFG.PY"))
-Fat16 = runpy.run_path(str(ROOT
-                           / "tests/dpmi/FAT16.PY"))["Fat16"]
+QDISK = runpy.run_path(str(ROOT / "tests/dpmi/QDISK.PY"))
+Fat16 = QDISK["Fat16"]
 
 
 def watch(port, addr, log, limit=400):
@@ -170,7 +171,9 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--qemu", required=True, type=Path)
     parser.add_argument("--image", type=Path,
-                        default=os.environ.get("ZRDX_DISK"))
+                        default=os.environ.get("ZRDX_DISK"),
+                        help="boot floppy seed (default "
+                             "$ZRDX_DISK)")
     parser.add_argument("--fixtures", required=True, type=Path)
     parser.add_argument("--work", required=True, type=Path)
     parser.add_argument("--profile",
@@ -218,8 +221,9 @@ def main():
     CFG["check_scratch"](work)
     work.mkdir(parents=True, exist_ok=True)
     disk = work / "TEST.IMG"
-    shutil.copyfile(args.image, disk)
-    volume = Fat16(disk, writable=True)
+    volume, _, drives = QDISK["prepare"](
+        args.image, work, args.profile,
+        ["DOS=LOW", "FILES=40", "BUFFERS=20"])
     cases = sorted(
         p.stem for p in args.fixtures.glob("*.P1")) + sorted(
         n for n in pmxonly if (args.fixtures
@@ -246,18 +250,6 @@ def main():
                     "-o", str(work / "XMSFREE.COM")], check=True)
     volume.put_root("XMSFREE.COM",
                     (work / "XMSFREE.COM").read_bytes())
-    config = ["DOS=LOW", "FILES=40", "BUFFERS=20"]
-    driver = {"raw": None, "xms": "HIMEMX.EXE",
-              "vcpi": "JEMMEX.EXE"}[args.profile]
-    if driver:
-        config += ["DEVICE=C:\\FREEDOS\\BIN\\" + driver +
-                   (" NOEMS X=TEST NOVME NOINVLPG" if args.
-                    profile == "vcpi" else "")]
-    config += [
-        r"SHELL=C:\COMMAND.COM C:\ /E:1024 /P=C:\FDAUTO.BAT"]
-    volume.put_root("FDCONFIG.SYS",
-                    ("\r\n".join(config)
-                     + "\r\n").encode("ascii"))
     batch = ["@echo off", "C:", "cd \\"]
     for n, name in enumerate(cases if args.leak else ()):
         batch += ["XMSFREE.COM > " + name + ".X0"]
@@ -285,10 +277,7 @@ def main():
                "tcg", "-cpu", args.cpu,
                "-m", str(args.mem), "-display", "none",
                "-serial", "none", "-monitor", "stdio",
-               "-drive",
-               "file=" + str(disk) + ",format=raw,if=ide",
-               "-boot", "c",
-               "-no-reboot", "-device",
+               *drives, "-no-reboot", "-device",
                "isa-debug-exit,iobase=0xf4,iosize=0x04"]
     if args.watch or args.stop:
         command += ["-gdb", "tcp::12345", "-S"]

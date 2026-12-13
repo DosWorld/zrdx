@@ -3,9 +3,9 @@
  * (C) 2026, Viacheslav Komenda
  *
  * MSVCRT.DLL for the ZRDX PE service, written from the ISO C
- * standard and the documented behaviour (docs/CLEANRM.MD,
- * docs/MSVCRT.MD). This file: start-up, termination, argument
- * and environment vectors, floating point control.
+ * standard and the documented behaviour (docs/WIN32.MD). This
+ * file: start-up, termination, argument and environment vectors,
+ * floating point control.
  */
 #include "crt.h"
 

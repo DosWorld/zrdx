@@ -109,11 +109,15 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--before', type=Path)
     parser.add_argument('--after', type=Path)
-    parser.add_argument('--input', type=Path,
-                        default=ROOT / 'docs/EVID/PERF39.JSN')
+    parser.add_argument('--input', type=Path)
     args = parser.parse_args()
     if bool(args.before) != bool(args.after):
         raise ValueError('both timing runs are required')
+    if args.input is None:
+        args.input = ROOT / 'docs/EVID/PERF39.JSN'
+        if not args.before and not args.input.is_file():
+            print('skipped: docs/EVID archive not present')
+            return
     data = capture(args.before,
                    args.after) if args.before else json.loads(
                        args.input.read_text())

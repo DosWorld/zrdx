@@ -302,6 +302,7 @@ DWORD WINAPI GetFullPathNameA(const char *name, DWORD size,
     struct dregs r;
     char path[270];
     DWORD n, i, last;
+    char *s, *d;
     W32T("GetFullPathNameA");
 
     if (name == NULL) {
@@ -317,6 +318,16 @@ DWORD WINAPI GetFullPathNameA(const char *name, DWORD size,
         dosfail(&r);
         return 0;
     }
+    s = d = path;
+    if (s[0] == '\\' && s[1] == '\\') {
+        s += 2;
+        d += 2;
+    }
+    for (; *s; s++) {
+        if (*s != '\\' || d == path || d[-1] != '\\')
+            *d++ = *s;
+    }
+    *d = 0;
     n = slen(path);
     if (size == 0)
         return n + 1;

@@ -1,6 +1,6 @@
 ; Native DPMI frontend. Explicit profile; not in the bound-image
 ; build.
-; Budget and shared-kernel decision: docs/D09WORK.MD.
+; Budget and shared-kernel decision: docs/D09ABI.MD.
 
 ; Entry snapshot preserves live transferred registers and the RM
 ; frame.

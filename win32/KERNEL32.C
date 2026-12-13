@@ -3,7 +3,7 @@
  * (C) 2026, Viacheslav Komenda
  *
  * KERNEL32.DLL for the ZRDX PE service, written from the public
- * API documentation only (docs/CLEANRM.MD, docs/WIN32.MD).
+ * API documentation only (docs/WIN32.MD).
  * This file: errors, process, modules, command line.
  */
 #include "w32.h"

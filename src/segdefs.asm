@@ -14,7 +14,7 @@
 ; do not grow. Task 100 transfers another 256 native init-padding
 ; bytes
 ; to Text; the initialized-image total remains constant.
-; Rationale: docs/D09SIZE.MD.
+; Rationale: docs/D09ABI.MD.
 ;segment definitions for
 ;real mode rezident switchers for ZRDX DPMI host under VCPI
 %assign KernelBase 4*1024*1024

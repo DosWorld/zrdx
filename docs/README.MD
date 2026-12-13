@@ -25,3 +25,10 @@ Third-party specifications kept for reference (original copyrights remain with t
 - [`DPMI09.HTM`](DPMI09.HTM) -- DOS Protected Mode Interface (DPMI) Specification, Version 0.9.
 - [`DPMI10.md`](DPMI10.md) / [`DPMI10.TXT`](DPMI10.TXT) -- DOS Protected Mode Interface (DPMI) Specification, Version 1.0 (Markdown and extracted plain text).
 - [`VCPI.TXT`](VCPI.TXT) -- Virtual Control Program Interface (VCPI) Specification, Version 1.0.
+
+## Project Rules Scope
+
+The rules in the parent `/Users/admin/dosbox-x/CLAUDE.md` (line
+width, static arrays and the like) do not apply to zrdx; only
+its voice notification via `~/bin/say.cmd` is used (decision
+2026-12-13). zrdx follows its own `CLAUDE.md`.

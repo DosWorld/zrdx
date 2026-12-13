@@ -1,5 +1,5 @@
-"""Measure source-built section/layout budgets; convert to
-docs/D09SIZE.TSV.
+"""Measure source-built section/layout budgets; write the TSV
+to WORK/D09SIZE.TSV.
 """
 import argparse
 import hashlib
@@ -136,7 +136,7 @@ def main():
                            digest.hexdigest(), "",
                            "before measurement-only "
                            "instrumentation")))
-    target = ROOT / "docs/D09SIZE.TSV"
+    target = work / "D09SIZE.TSV"
     target.write_bytes(("\r\n".join(rows)
                         + "\r\n").encode("ascii"))
     print(target)

@@ -457,7 +457,7 @@ def graph_cases(folder):
 
 
 def wants_pmx(data):
-    """Binder rule (docs/PEABI.MD): DLL flag or non-empty
+    """Binder rule (docs/BUILD.MD): DLL flag or non-empty
     imports.
     """
     pe = struct.unpack_from("<I", data, 0x3c)[0]

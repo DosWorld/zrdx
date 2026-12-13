@@ -2,7 +2,7 @@
 ; (C) 2026, Viacheslav Komenda
 ;
 ; Vendor API "ZRDX" (task 149): INT 2Fh 168Ah lookup and the
-; far entry VendorTrapH. Functions: see docs/PEABI.MD.
+; far entry VendorTrapH. Functions: see docs/SDK.MD.
 
 %ifdef VENDORON
 VendorVersion equ 00010000h

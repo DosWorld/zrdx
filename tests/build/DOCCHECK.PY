@@ -29,6 +29,14 @@ DELETED_DOCS = (
     "zrdxans.txt",
 )
 
+# Source trees scanned for deleted-doc names. The optional EVID
+# archive readers may still name TOOLS.JSN.
+SOURCE_DIRS = ("src", "win32", "sdk", "tests")
+ARCHIVE_READERS = {
+    "tests/dpmi/REPORT.PY": ("TOOLS.JSN",),
+    "tests/dpmi/REPORTUT.PY": ("TOOLS.JSN",),
+}
+
 CLIENT_TOKENS = (
     "pu" + "nk",
     "tp" + "2c",
@@ -121,6 +129,35 @@ def check_deleted_mentions(md_files, bad):
         text = path.read_text(encoding="utf-8", errors="replace")
         for lineno, line in enumerate(text.splitlines(), 1):
             for match in DELETED_RE.finditer(line):
+                bad.append(
+                    "%s:%d: deleted doc reference %s"
+                    % (relpath(path), lineno, match.group(1))
+                )
+
+
+def iter_source_files():
+    me = Path(__file__).resolve()
+    for name in SOURCE_DIRS:
+        base = ROOT / name
+        if not base.is_dir():
+            continue
+        for path in sorted(base.rglob("*")):
+            if (path.is_file() and path.resolve() != me
+                    and "__pycache__" not in path.parts):
+                yield path
+
+
+def check_source_mentions(bad):
+    for path in iter_source_files():
+        raw = path.read_bytes()
+        if b"\0" in raw:
+            continue
+        allowed = ARCHIVE_READERS.get(relpath(path), ())
+        text = raw.decode("utf-8", errors="replace")
+        for lineno, line in enumerate(text.splitlines(), 1):
+            for match in DELETED_RE.finditer(line):
+                if match.group(1).upper() in allowed:
+                    continue
                 bad.append(
                     "%s:%d: deleted doc reference %s"
                     % (relpath(path), lineno, match.group(1))
@@ -306,6 +343,7 @@ def main():
     bad = []
     check_links(md_files, bad)
     check_deleted_mentions(md_files, bad)
+    check_source_mentions(bad)
     check_client_neutrality(md_files, bad)
     check_release_hygiene(docs_md, bad)
     check_ascii_docs(docs_md, bad)

@@ -387,6 +387,7 @@ static void stat_utime_tests(const WCHAR *orig_cwd)
     struct _stat32 st;
     struct _utimbuf32 ut;
     WCHAR root[4];
+    WCHAR full[260];
 
     ut.actime = 1609459200L;
     ut.modtime = 1609459200L;
@@ -409,6 +410,10 @@ static void stat_utime_tests(const WCHAR *orig_cwd)
     root[1] = (WCHAR)':';
     root[2] = (WCHAR)'\\';
     root[3] = 0;
+    CHECK(_wfullpath(full, root, 260) == full &&
+          (full[0] | 0x20) == (root[0] | 0x20) &&
+          full[1] == (WCHAR)':' && full[2] == (WCHAR)'\\' &&
+          full[3] == 0);
     zero_bytes(&st, sizeof(st));
     CHECK(_wstat(root, &st) == 0 && (st.st_mode & 0xF000) == 0x4000);
 
@@ -487,16 +492,17 @@ static void wattr_wfind_disk_tests(void)
     CHECK(_wmkdir(L"WFind_Dir_Long") == 0);
     write_wfile(L"WFind_Dir_Long\\Alpha_Long.txt", "ALPHA", 5);
     write_wfile(L"WFind_Dir_Long\\Beta_Long.txt", "BETA_1234", 9);
+    write_wfile(L"WFind_Dir_Long\\Attr_Long.dat", "A", 1);
 
     attr = GetFileAttributesW(L"WFind_Dir_Long");
     CHECK(attr != 0xFFFFFFFFUL && (attr & 0x10UL) != 0);
     CHECK(GetFileAttributesW(L"NoSuch_Attr_Wide.xyz") == 0xFFFFFFFFUL);
 
-    CHECK(SetFileAttributesW(L"WFind_Dir_Long\\Alpha_Long.txt", 1UL));
-    attr = GetFileAttributesW(L"WFind_Dir_Long\\Alpha_Long.txt");
+    CHECK(SetFileAttributesW(L"WFind_Dir_Long\\Attr_Long.dat", 1UL));
+    attr = GetFileAttributesW(L"WFind_Dir_Long\\Attr_Long.dat");
     CHECK(attr != 0xFFFFFFFFUL && (attr & 1UL) == 1UL);
-    CHECK(SetFileAttributesW(L"WFind_Dir_Long\\Alpha_Long.txt", 0x80UL));
-    attr = GetFileAttributesW(L"WFind_Dir_Long\\Alpha_Long.txt");
+    CHECK(SetFileAttributesW(L"WFind_Dir_Long\\Attr_Long.dat", 0x80UL));
+    attr = GetFileAttributesW(L"WFind_Dir_Long\\Attr_Long.dat");
     CHECK(attr != 0xFFFFFFFFUL && (attr & 1UL) == 0);
 
     zero_bytes(&wfd, sizeof(wfd));
@@ -540,6 +546,7 @@ static void wattr_wfind_disk_tests(void)
 
     CHECK(_wremove(L"WFind_Dir_Long\\Alpha_Long.txt") == 0);
     CHECK(_wremove(L"WFind_Dir_Long\\Beta_Long.txt") == 0);
+    CHECK(_wremove(L"WFind_Dir_Long\\Attr_Long.dat") == 0);
     CHECK(_wrmdir(L"WFind_Dir_Long") == 0);
 }
 

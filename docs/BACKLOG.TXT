@@ -19,3 +19,30 @@ Discovered Items / Side Backlog
     Every RLINK copy found (rtools code base) has the bug.
   - Fix in RLINK (not in zrdx), or drop T06/T24 from the ONE/CHK
     lists in tests/rdf/BUILD.BAT and RUN.BAT.
+
+[B12] tests/dpmi/MATRIX.PY stops at its CHECK step
+  - Found 2026-12-13: MATRIX.PY runs CHECK.PY first and stops on
+    any failure, so with B03 (RDF T06/T24) it never reaches QEMU.
+  - The 2026-12-13 run used a scratch copy that reused a full
+    CHECK.PY tree instead; all later steps passed (native, verify
+    and bound RAW/XMS/VCPI, SIZES).
+  - Resolves with B03 (fix RLINK or drop T06/T24).
+
+[B13] tests/swap/SWAPRUN.PY is stale and fails before QEMU
+  - Found 2026-12-13: it edits "PMXSZ   = 18944" in the copied
+    src/makefile, but the makefile has PMXSZ = 19456 since the
+    .ZLL lookup ("missing in makefile").
+  - It copies src, bin, tests, docs, sdk and win32 but not
+    assets/, so its CHECK.PY --build-only stops on the missing
+    assets/RLINK.EXE (do not copy all of assets/: it may hold
+    large images; copy RLINK.EXE only).
+  - A scratch copy with 19456 -> 20992 (same +1536 ceiling) and
+    RLINK.EXE copied was used to run the swap cases on the T61
+    boot floppy.
+
+[B14] SWAPFAIL build overflows the Text segment
+  - Found 2026-12-13: SWAPRUN.PY --fail (SWAP + SWAPFAIL in
+    src/segdefs.asm) stops in CHECK.PY --build-only:
+    "closerec.asm:15: error: segment Text uses 17974 bytes"
+    (zrdxnp.asm), so the SWAPW/SWAPR disk-error cases cannot run.
+  - The plain SWAP build fits (SWAPT/F/C/K/N pass RAW and XMS).
