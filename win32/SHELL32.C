@@ -105,7 +105,7 @@ WORD **WINAPI CommandLineToArgvW(const WORD *cmd, int *argc)
     Out o;
     int n;
 
-    if (cmd == NULL)
+    if (cmd == NULL || argc == NULL)
         return NULL;
     if (*cmd == 0) {
         GetModuleFileNameW(NULL, path, MAX_PATH);
@@ -149,6 +149,8 @@ long WINAPI SHGetFolderPathA(HANDLE wnd, int csidl, HANDLE token,
 {
     long r = folder_ok(csidl);
 
+    if (path == NULL)
+        return (long)E_INVALIDARG;
     if (r == S_OK && GetCurrentDirectoryA(MAX_PATH, path) == 0)
         r = (long)E_INVALIDARG;
     return r;
@@ -158,8 +160,11 @@ long WINAPI SHGetFolderPathW(HANDLE wnd, int csidl, HANDLE token,
                              DWORD flags, WORD *path)
 {
     char tmp[MAX_PATH];
-    long r = SHGetFolderPathA(wnd, csidl, token, flags, tmp);
+    long r;
 
+    if (path == NULL)
+        return (long)E_INVALIDARG;
+    r = SHGetFolderPathA(wnd, csidl, token, flags, tmp);
     if (r == S_OK)
         MultiByteToWideChar(0, 0, tmp, -1, path, MAX_PATH);
     return r;

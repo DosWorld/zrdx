@@ -44,7 +44,19 @@ _w32_excstubs:
 excom:
         pushad
         mov ebp, esp
+        push ds
+        push es
+        mov ax, [ebp + 64]
+        mov ds, ax
+        mov es, ax
         mov ebx, [ebp + 60]
+        mov cx, ss
+        cmp ax, cx
+        jne .top
+        cmp esp, ebx
+        jae .top
+        mov ebx, esp
+.top:
         sub ebx, 16 + CTXSZ
         mov edi, ebx
         mov ecx, CTXSZ / 4
@@ -61,9 +73,9 @@ excom:
         mov [ebx + 8Ch], eax
         mov ax, fs
         mov [ebx + 90h], eax
-        mov ax, es
+        movzx eax, word [ebp - 8]
         mov [ebx + 94h], eax
-        mov ax, ds
+        movzx eax, word [ebp - 4]
         mov [ebx + 98h], eax
         SAVE 0, 9Ch
         SAVE 4, 0A0h
@@ -87,6 +99,7 @@ excom:
         mov [ebp + 60], ecx
         mov dword [ebp + 48], _w32_dispatch
         and dword [ebp + 56], ~(100h | 400h | 4000h)
+        add esp, 8
         popad
         add esp, 4
         retf

@@ -118,6 +118,8 @@ void w32_tlsfree(void)
 void WINAPI InitializeCriticalSection(CritSect *cs)
 {
     W32T("InitializeCriticalSection");
+    if (cs == NULL)
+        return;
     w32_zero(cs, sizeof(CritSect));
     cs->lockcount = -1;
 }
@@ -126,6 +128,10 @@ BOOL WINAPI InitializeCriticalSectionAndSpinCount(CritSect *cs,
         DWORD spin)
 {
     W32T("InitializeCriticalSectionAndSpinCount");
+    if (cs == NULL) {
+        w32_seterr(ERROR_INVALID_PARAMETER);
+        return FALSE;
+    }
     InitializeCriticalSection(cs);
     cs->spin = spin;
     return TRUE;
@@ -134,6 +140,8 @@ BOOL WINAPI InitializeCriticalSectionAndSpinCount(CritSect *cs,
 void WINAPI EnterCriticalSection(CritSect *cs)
 {
     W32T("EnterCriticalSection");
+    if (cs == NULL)
+        return;
     cs->lockcount++;
     cs->recursion++;
 }
@@ -141,6 +149,8 @@ void WINAPI EnterCriticalSection(CritSect *cs)
 BOOL WINAPI TryEnterCriticalSection(CritSect *cs)
 {
     W32T("TryEnterCriticalSection");
+    if (cs == NULL)
+        return FALSE;
     cs->lockcount++;
     cs->recursion++;
     return TRUE;
@@ -149,6 +159,8 @@ BOOL WINAPI TryEnterCriticalSection(CritSect *cs)
 void WINAPI LeaveCriticalSection(CritSect *cs)
 {
     W32T("LeaveCriticalSection");
+    if (cs == NULL)
+        return;
     cs->lockcount--;
     cs->recursion--;
 }
@@ -156,40 +168,50 @@ void WINAPI LeaveCriticalSection(CritSect *cs)
 void WINAPI DeleteCriticalSection(CritSect *cs)
 {
     W32T("DeleteCriticalSection");
+    if (cs == NULL)
+        return;
     w32_zero(cs, sizeof(CritSect));
 }
 
+static long xadd_op(long *p, long v);
+#pragma aux xadd_op = \
+    "lock xadd [edx], eax" \
+    parm [edx] [eax] \
+    value [eax];
+
+static long xchg_op(long *p, long v);
+#pragma aux xchg_op = \
+    "lock xchg [edx], eax" \
+    parm [edx] [eax] \
+    value [eax];
+
+static long cmpxchg_op(long *p, long v, long cmp);
+#pragma aux cmpxchg_op = \
+    "lock cmpxchg [edx], ecx" \
+    parm [edx] [ecx] [eax] \
+    value [eax];
+
 long WINAPI InterlockedIncrement(long *p)
 {
-    return ++*p;
+    return xadd_op(p, 1) + 1;
 }
 
 long WINAPI InterlockedDecrement(long *p)
 {
-    return --*p;
+    return xadd_op(p, -1) - 1;
 }
 
 long WINAPI InterlockedExchange(long *p, long v)
 {
-    long old = *p;
-
-    *p = v;
-    return old;
+    return xchg_op(p, v);
 }
 
 long WINAPI InterlockedExchangeAdd(long *p, long v)
 {
-    long old = *p;
-
-    *p += v;
-    return old;
+    return xadd_op(p, v);
 }
 
 long WINAPI InterlockedCompareExchange(long *p, long v, long cmp)
 {
-    long old = *p;
-
-    if (old == cmp)
-        *p = v;
-    return old;
+    return cmpxchg_op(p, v, cmp);
 }

@@ -14,6 +14,9 @@ extern double __cdecl strtod(const char *, char **);
 extern long __cdecl strtol(const char *, char **, int);
 extern unsigned long __cdecl strtoul(const char *, char **, int);
 extern void *__cdecl malloc(DWORD);
+extern DWORD __cdecl wcslen(const wchar *s);
+extern wchar *__cdecl wcscpy(wchar *d, const wchar *s);
+extern wchar *__cdecl wcschr(const wchar *s, wchar c);
 
 /* lower-case start, upper-case start, count */
 static const WORD ranges[][3] = {
@@ -134,24 +137,6 @@ int __cdecl iswctype(int c, int mask)
            ((mask & 0x100) && iswalpha(c));
 }
 
-DWORD __cdecl wcslen(const wchar * s)
-{
-    DWORD n = 0;
-
-    while (s[n])
-        n++;
-    return n;
-}
-
-wchar *__cdecl wcscpy(wchar * d, const wchar * s)
-{
-    wchar *r = d;
-
-    while ((*d++ = *s++) != 0)
-        ;
-    return r;
-}
-
 wchar *__cdecl wcsncpy(wchar * d, const wchar * s, DWORD n)
 {
     DWORD i;
@@ -217,16 +202,6 @@ int __cdecl _wcsicmp(const wchar * a, const wchar * b)
 int __cdecl _wcsnicmp(const wchar * a, const wchar * b, DWORD n)
 {
     return wcmp(a, b, n, 1);
-}
-
-wchar *__cdecl wcschr(const wchar * s, wchar c)
-{
-    for (;; s++) {
-        if (*s == c)
-            return (wchar *) s;
-        if (!*s)
-            return 0;
-    }
 }
 
 wchar *__cdecl wcsrchr(const wchar * s, wchar c)
@@ -405,22 +380,24 @@ double __cdecl _wtof(const wchar * s)
     return wcstod(s, 0);
 }
 
-wchar *__cdecl _itow(int v, wchar * out, int radix)
+wchar *__cdecl _ltow(long v, wchar * out, int radix)
 {
     char b[40];
     int i;
 
-    extern char *__cdecl _itoa(int, char *, int);
+    extern char *__cdecl _ltoa(long, char *, int);
 
-    _itoa(v, b, radix);
+    if (out == NULL)
+        return NULL;
+    _ltoa(v, b, radix);
     for (i = 0; (out[i] = (wchar) (unsigned char)b[i]) != 0; i++)
         ;
     return out;
 }
 
-wchar *__cdecl _ltow(long v, wchar * out, int radix)
+wchar *__cdecl _itow(int v, wchar * out, int radix)
 {
-    return _itow((int)v, out, radix);
+    return _ltow((long)v, out, radix);
 }
 
 /* code page 0 or 65001 is not used: bytes <-> low 8 bits (ANSI)

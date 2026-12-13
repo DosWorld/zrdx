@@ -22,6 +22,7 @@ extern void *WINAPI HeapReAlloc(HANDLE heap, DWORD flags,
                                 void *p, DWORD size);
 extern void WINAPI RtlUnwind(void *target, void *ip, void *rec,
                              DWORD value);
+extern void WINAPI RtlZeroMemory(void *dst, DWORD len);
 
 typedef struct OsVersion {
     DWORD size, major, minor, build, platform;
@@ -44,33 +45,6 @@ DWORD WINAPI RtlGetLastWin32Error(void)
 void WINAPI RtlSetLastWin32Error(DWORD error)
 {
     SetLastError(error);
-}
-
-void WINAPI RtlFillMemory(void *dst, DWORD len, BYTE fill)
-{
-    BYTE *p = dst;
-
-    while (len--)
-        *p++ = fill;
-}
-
-void WINAPI RtlZeroMemory(void *dst, DWORD len)
-{
-    RtlFillMemory(dst, len, 0);
-}
-
-void WINAPI RtlMoveMemory(void *dst, const void *src, DWORD len)
-{
-    BYTE *d = dst;
-    const BYTE *s = src;
-
-    if (d <= s || d >= s + len) {
-        while (len--)
-            *d++ = *s++;
-    } else {
-        while (len--)
-            d[len] = s[len];
-    }
 }
 
 void *WINAPI RtlAllocateHeap(HANDLE heap, DWORD flags,

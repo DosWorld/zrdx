@@ -53,6 +53,10 @@ extern void dos21(struct dregs *r);
     "mov edx, [ebp + 12]" \
     "mov esi, [ebp + 16]" \
     "mov edi, [ebp + 20]" \
+    "push eax" \
+    "sub ah, 71h" \
+    "cmp ah, 1" \
+    "pop eax" \
     "int 21h" \
     "mov [ebp], eax" \
     "mov [ebp + 4], ebx" \

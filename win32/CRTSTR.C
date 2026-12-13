@@ -11,52 +11,19 @@ static char *tok_save;
 int __cdecl toupper(int c);
 int __cdecl tolower(int c);
 
-DWORD __cdecl strlen(const char *s)
-{
-    DWORD n = 0;
-
-    while (s[n])
-        n++;
-    return n;
-}
-
-void *__cdecl memcpy(void *d, const void *s, DWORD n)
-{
-    crt_copy(d, s, n);
-    return d;
-}
-
-void *__cdecl memmove(void *d, const void *s, DWORD n)
-{
-    char *dp = d;
-    const char *sp = s;
-
-    if (dp < sp || dp >= sp + n)
-        crt_copy(d, s, n);
-    else
-        while (n--)
-            dp[n] = sp[n];
-    return d;
-}
-
-void *__cdecl memset(void *d, int c, DWORD n)
-{
-    char *p = d;
-
-    while (n--)
-        *p++ = (char)c;
-    return d;
-}
-
-int __cdecl memcmp(const void *a, const void *b, DWORD n)
-{
-    const unsigned char *x = a, *y = b;
-
-    for (; n; n--, x++, y++)
-        if (*x != *y)
-            return *x < *y ? -1 : 1;
-    return 0;
-}
+extern DWORD __cdecl strlen(const char *s);
+extern void *__cdecl memcpy(void *d, const void *s, DWORD n);
+extern void *__cdecl memmove(void *d, const void *s, DWORD n);
+extern void *__cdecl memset(void *d, int c, DWORD n);
+extern int __cdecl memcmp(const void *a, const void *b, DWORD n);
+extern void *__cdecl memchr(const void *s, int c, DWORD n);
+extern char *__cdecl strcpy(char *d, const char *s);
+extern char *__cdecl strncpy(char *d, const char *s, DWORD n);
+extern char *__cdecl strcat(char *d, const char *s);
+extern int __cdecl strcmp(const char *a, const char *b);
+extern int __cdecl strncmp(const char *a, const char *b, DWORD n);
+extern char *__cdecl strchr(const char *s, int c);
+extern char *__cdecl strrchr(const char *s, int c);
 
 int __cdecl _memicmp(const void *a, const void *b, DWORD n)
 {
@@ -72,42 +39,6 @@ int __cdecl _memicmp(const void *a, const void *b, DWORD n)
     return 0;
 }
 
-void *__cdecl memchr(const void *s, int c, DWORD n)
-{
-    const unsigned char *p = s;
-
-    for (; n; n--, p++)
-        if (*p == (unsigned char)c)
-            return (void *)p;
-    return NULL;
-}
-
-char *__cdecl strcpy(char *d, const char *s)
-{
-    char *r = d;
-
-    while ((*d++ = *s++) != 0)
-        ;
-    return r;
-}
-
-char *__cdecl strncpy(char *d, const char *s, DWORD n)
-{
-    DWORD i;
-
-    for (i = 0; i < n && s[i]; i++)
-        d[i] = s[i];
-    for (; i < n; i++)
-        d[i] = 0;
-    return d;
-}
-
-char *__cdecl strcat(char *d, const char *s)
-{
-    strcpy(d + strlen(d), s);
-    return d;
-}
-
 char *__cdecl strncat(char *d, const char *s, DWORD n)
 {
     char *e = d + strlen(d);
@@ -116,28 +47,6 @@ char *__cdecl strncat(char *d, const char *s, DWORD n)
         *e++ = *s++;
     *e = 0;
     return d;
-}
-
-int __cdecl strcmp(const char *a, const char *b)
-{
-    while (*a && *a == *b) {
-        a++;
-        b++;
-    }
-    return (unsigned char) * a < (unsigned char) * b ? -1 :
-           (unsigned char) * a > (unsigned char) * b;
-}
-
-int __cdecl strncmp(const char *a, const char *b, DWORD n)
-{
-    for (; n; n--, a++, b++) {
-        if (*a != *b)
-            return (unsigned char) * a < (unsigned char) * b
-                   ? -1 : 1;
-        if (*a == 0)
-            break;
-    }
-    return 0;
 }
 
 int __cdecl _stricmp(const char *a, const char *b)
@@ -181,28 +90,6 @@ DWORD __cdecl strxfrm(char *d, const char *s, DWORD n)
     if (n > len)
         strcpy(d, s);
     return len;
-}
-
-char *__cdecl strchr(const char *s, int c)
-{
-    for (;; s++) {
-        if (*s == (char)c)
-            return (char *)s;
-        if (*s == 0)
-            return NULL;
-    }
-}
-
-char *__cdecl strrchr(const char *s, int c)
-{
-    const char *r = NULL;
-
-    for (;; s++) {
-        if (*s == (char)c)
-            r = s;
-        if (*s == 0)
-            return (char *)r;
-    }
 }
 
 char *__cdecl strstr(const char *h, const char *n)

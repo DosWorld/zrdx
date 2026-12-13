@@ -24,7 +24,7 @@ call LNK TAPI BUILDA.LOG
 R:\BIN\ZRDXDPMI.EXE TAPI.EXE > TAPI.LOG
 if errorlevel 1 echo TAPI FAILED >> RESULT.LOG
 if not errorlevel 1 echo TAPI OK >> RESULT.LOG
-R:\BIN\ZRDXBIND -y W.EXE WB.EXE > NUL
+R:\BIN\ZBIND -c -y W.EXE WB.EXE > NUL
 WB.EXE > WB.LOG
 if errorlevel 1 echo WB FAILED >> RESULT.LOG
 if not errorlevel 1 echo WB OK >> RESULT.LOG
@@ -103,7 +103,7 @@ call LNK TMFN BUILDM2.LOG
 R:\BIN\ZRDXDPMI.EXE TMFN.EXE > TMFN.LOG
 if errorlevel 1 echo TMFN FAILED >> RESULT.LOG
 if not errorlevel 1 echo TMFN OK >> RESULT.LOG
-R:\BIN\ZRDXBIND -y TMFN.EXE TMFB.EXE > NUL
+R:\BIN\ZBIND -y TMFN.EXE TMFB.EXE > NUL
 TMFB.EXE > TMFB.LOG
 if errorlevel 1 echo TMFB FAILED >> RESULT.LOG
 if not errorlevel 1 echo TMFB OK >> RESULT.LOG
@@ -194,6 +194,16 @@ if not errorlevel 1 echo TMSX OK >> RESULT.LOG
 if exist TNLF.EXE del TNLF.EXE
 wcc386 -zq -s -ecc -bt=nt -fr=TNLF.ERR TNLF.C
 wlink @TNLF.LNK > BUILDH.LOG
+wcc386 -zq -s -ecc -bt=nt -fr=TWFS.ERR TWFS.C
+wlink @TWFS.LNK > BUILDWFS.LOG
+R:\BIN\ZRDXDPMI.EXE TWFS.EXE > TWFS.LOG
+if errorlevel 1 echo TWFS FAILED >> RESULT.LOG
+if not errorlevel 1 echo TWFS OK >> RESULT.LOG
+wcc386 -zq -ox -s -ecc -fpi87 -bt=nt -fr=TOPT.ERR TOPT.C
+wlink @TOPT.LNK > BUILDOPT.LOG
+R:\BIN\ZRDXDPMI.EXE TOPT.EXE > TOPT.LOG
+if errorlevel 1 echo TOPT FAILED >> RESULT.LOG
+if not errorlevel 1 echo TOPT OK >> RESULT.LOG
 if not exist NL\NUL mkdir NL
 copy TKBS.EXE NL > NUL
 copy TNLF.EXE NL > NUL

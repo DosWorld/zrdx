@@ -34,7 +34,14 @@ static void out_none(int c, void *ctx)
 
 static void out_file(int c, void *ctx)
 {
-    fputc(c, (FILE *) ctx);
+    FILE *f = (FILE *)ctx;
+
+    if ((f->_flag & 0x400) == 0 && f->_cnt > 0) {
+        f->_cnt--;
+        *f->_ptr++ = (char)c;
+        return;
+    }
+    fputc(c, f);
 }
 
 static int spec_char(wchar c)
@@ -92,8 +99,13 @@ int __cdecl _vsnwprintf(wchar * buf, DWORD count,
                         const wchar * fmt, va_list ap)
 {
     WOut s;
-    char *nf = crt_narrow_fmt(fmt);
+    char *nf;
 
+    if (buf == NULL && count > 0) {
+        crt_errno = CRT_EINVAL;
+        return -1;
+    }
+    nf = crt_narrow_fmt(fmt);
     if (!nf)
         return -1;
     s.p = buf;
@@ -139,6 +151,7 @@ int __cdecl vfwprintf(FILE * f, const wchar * fmt, va_list ap)
 
 int __cdecl vwprintf(const wchar * fmt, va_list ap)
 {
+    crt_stdio_init();
     return vfwprintf(&_iob[1], fmt, ap);
 }
 
@@ -192,6 +205,7 @@ int __cdecl wprintf(const wchar * fmt, ...)
     va_list ap;
     int n;
 
+    crt_stdio_init();
     va_start(ap, fmt);
     n = vfwprintf(&_iob[1], fmt, ap);
     va_end(ap);
@@ -205,6 +219,7 @@ int __cdecl fputwc(wchar c, FILE * f)
 
 int __cdecl putwchar(wchar c)
 {
+    crt_stdio_init();
     return fputwc(c, &_iob[1]);
 }
 

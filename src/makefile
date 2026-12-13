@@ -3,36 +3,43 @@
 # Tools (must be in PATH):
 #   NASM 0.98.39 (other versions may produce different OMF
 #   objects),
-#   Open Watcom 1.9 or later: wmake, wlink, wcl. Set the
-#   WATCOM environment variable.
-#   UPX (packs the stubs, zrdxconf.exe and zrdxbind.com).
+#   Open Watcom 1.9 or later: wmake, wlink, wcc, wcc386, wcl,
+#   wcl386. Set the WATCOM environment variable.
+#   UPX (packs the stubs, zconf.exe and zbind.exe).
 #
 # Usage:
-#   wmake                      build zrdxbind.com, zrdxconf.exe,
-#                              zrdxdpmi.exe (host + PE loader)
-#                              and the stubs (stub-le.exe,
-#                              stub-pe.exe, stub-pmx.exe,
-#                              stub-rdf.exe) in binder\
+#   wmake                      build binder\zbind.exe,
+#                              binder\zbind32w.exe, zconf.exe,
+#                              zconf32w.exe, zrdxdpmi.exe (host +
+#                              PE loader) and the stubs
+#                              (stub-le.exe, stub-pe.exe,
+#                              stub-pmx.exe, stub-rdf.exe) in
+#                              binder\. On Windows, run build.bat
+#                              or pass HOSTCC="wcl386 -zq -ox -bt=nt -l=nt".
 #   Stubs are packed to 14 KB, stub-pmx to 18 KB; see
 #   docs/D09WORK.MD and docs/BUILD.MD.
-#   wmake install              copy binder\ and zrdxconf.exe
-#                              to ..\bin
+#   wmake install              copy binder\ tools/stubs, zconf.exe,
+#                              zconf32w.exe and zrdxdpmi.exe to
+#                              ..\bin
 #   wmake clean                remove intermediate files and
 #                              built programs
 #
-# zrdxbind.com reads the stubs (stub-le.exe, stub-pe.exe,
-# stub-rdf.exe) from the directory where zrdxbind.com itself
-# lives, so they must be copied together.
+# zbind.exe and zbind32w.exe read the stubs (stub-le.exe,
+# stub-pe.exe, stub-pmx.exe, stub-rdf.exe) from the directory
+# where zbind itself lives, so they must be copied together.
 #
-# Settings of a bound program (zrdxconf) are stored in the last
-# 14 bytes of the program (signature "ZRDX", written by
-# zrdxbind), so the stub may be packed.
+# Settings of a bound program (zconf) are stored in the last
+# 14 bytes of the program (signature "ZRDX", written by zbind),
+# so the stub may be packed.
 
 NASMOPT = -O9
 NASM    = nasm $(NASMOPT) -f obj
-NASMBIN = nasm $(NASMOPT) -f bin
 WLINK   = wlink option quiet
+WCC     = wcc -zq -fr -ox -ml -bt=dos
+WCC386  = wcc386 -zq -fr -ox -bt=nt
 WCL     = wcl -zq -ox
+WCL386  = wcl386 -zq -ox -bt=nt -l=nt
+HOSTCC  = $(WCL) -ml
 UPX     = upx --8086 --ultra-brute --no-lzma --overlay=strip
 STUB    = zrdxu.exe
 PESTUB  = zrdxpu.exe
@@ -46,20 +53,50 @@ STUBSZ  = 29184
 PSTUBSZ = 14336
 # Approved 2026-11-05: stub-pmx (PE DLL service) only, 36 pages;
 # 37 pages (18944) approved 2026-11-11 for TLS callbacks and
-# DLLs.
-PMXSZ   = 18944
+# DLLs; 38 pages (19456) for .ZLL -> .DLL lookup.
+PMXSZ   = 19456
 
 # A failed command must not make wmake ask "Should this file be
 # deleted [Yes/No]" (a batch hangs on it): erase the target.
 .ERASE
 
-all: binder\zrdxbind.com zrdxconf.exe zrdxdpmi.exe &
-	binder\stub-le.exe binder\stub-pe.exe binder\stub-pmx.exe &
-	binder\stub-rdf.exe .SYMBOLIC
+all: binder\zbind.exe binder\zbind32w.exe zconf.exe zconf32w.exe &
+	zrdxdpmi.exe binder\stub-le.exe binder\stub-pe.exe &
+	binder\stub-pmx.exe binder\stub-rdf.exe .SYMBOLIC
 
-binder\zrdxbind.com: binder\bnd.asm autolbl.inc
-	$(NASMBIN) binder\bnd.asm -o binder\zrdxbind.com
-	-$(UPX) binder\zrdxbind.com
+# Targets compiled/linked by Open Watcom before UPX packing
+# (used by build.bat when UPX runs on the host).
+unpacked: binder\zbind.exe binder\zbind32w.exe zconf.exe &
+	zconf32w.exe zrdxdpmi.exe aligner.exe align32w.exe &
+	zrdx0.exe zrdxpe0.exe zrdxpm0.exe zrdxrdf0.exe .SYMBOLIC
+
+align32w.exe: aligner\aligner.c
+	$(WCL386) -fe=align32w.exe aligner\aligner.c
+
+zcfg16.obj: zcfg.c zcfg.h
+	$(WCC) -fo=zcfg16.obj zcfg.c
+
+zcfg32.obj: zcfg.c zcfg.h
+	$(WCC386) -fo=zcfg32.obj zcfg.c
+
+zbind16.obj: binder\zbind.c zcfg.h
+	$(WCC) -fo=zbind16.obj binder\zbind.c
+
+zbind32.obj: binder\zbind.c zcfg.h
+	$(WCC386) -fo=zbind32.obj binder\zbind.c
+
+zconf16.obj: zconf.c zcfg.h
+	$(WCC) -fo=zconf16.obj zconf.c
+
+zconf32.obj: zconf.c zcfg.h
+	$(WCC386) -fo=zconf32.obj zconf.c
+
+binder\zbind.exe: zbind16.obj zcfg16.obj
+	$(WCL) -ml -bt=dos -fe=binder\zbind.exe zbind16.obj zcfg16.obj
+	-$(UPX) binder\zbind.exe
+
+binder\zbind32w.exe: zbind32.obj zcfg32.obj
+	$(WCL386) -fe=binder\zbind32w.exe zbind32.obj zcfg32.obj
 
 binder\stub-le.exe: $(STUB)
 	copy $(STUB) binder\stub-le.exe
@@ -73,12 +110,15 @@ binder\stub-pmx.exe: $(PMXSTUB)
 binder\stub-rdf.exe: $(RDFSTUB)
 	copy $(RDFSTUB) binder\stub-rdf.exe
 
-zrdxconf.exe: zrdxconf.c
-	$(WCL) -ml -fe=zrdxconf.exe zrdxconf.c
-	$(UPX) zrdxconf.exe
+zconf.exe: zconf16.obj zcfg16.obj
+	$(WCL) -ml -bt=dos -fe=zconf.exe zconf16.obj zcfg16.obj
+	-$(UPX) zconf.exe
+
+zconf32w.exe: zconf32.obj zcfg32.obj
+	$(WCL386) -fe=zconf32w.exe zconf32.obj zcfg32.obj
 
 aligner.exe: aligner\aligner.c
-	$(WCL) -ml -fe=aligner.exe aligner\aligner.c
+	$(HOSTCC) -fe=aligner.exe aligner\aligner.c
 
 zrdx.exe: zrdx0.exe aligner.exe makefile
 	copy zrdx0.exe zrdx.exe
@@ -137,8 +177,8 @@ zrdx.obj: zrdx.asm prot.inc segdefs.asm layout.inc traps.inc &
 	realhand.asm gmacros.asm &
 	dpmifunc.asm dpmifun2.asm vcpiemu.asm mem.asm protinit.asm &
 	realinit.asm realini2.asm &
-	leldr.asm extender.asm extende2.asm smm.asm swapmm.asm &
-	segend.asm
+	leldr.asm extender.asm extende2.asm vendor.asm smm.asm &
+	swapmm.asm segend.asm
 	$(NASM) zrdx.asm -o zrdx.obj
 
 zrdxpe.obj: zrdxpe.asm prot.inc segdefs.asm layout.inc &
@@ -147,8 +187,8 @@ zrdxpe.obj: zrdxpe.asm prot.inc segdefs.asm layout.inc &
 	realhand.asm gmacros.asm &
 	dpmifunc.asm dpmifun2.asm vcpiemu.asm mem.asm protinit.asm &
 	realinit.asm realini2.asm &
-	peldr.asm peload.asm extender.asm extende2.asm smm.asm &
-	swapmm.asm segend.asm
+	peldr.asm peload.asm extender.asm extende2.asm vendor.asm &
+	smm.asm swapmm.asm segend.asm
 	$(NASM) zrdxpe.asm -o zrdxpe.obj
 
 zrdxpm.obj: zrdxpm.asm zrdxpe.asm prot.inc segdefs.asm &
@@ -159,11 +199,11 @@ zrdxpm.obj: zrdxpm.asm zrdxpe.asm prot.inc segdefs.asm &
 	vcpiemu.asm mem.asm &
 	protinit.asm realinit.asm realini2.asm peldr.asm peload.asm &
 	pereg.asm &
-	peexp.asm peimp.asm extender.asm extende2.asm &
+	peexp.asm peimp.asm extender.asm extende2.asm vendor.asm &
 	smm.asm swapmm.asm segend.asm
 	$(NASM) zrdxpm.asm -o zrdxpm.obj
 
-zrdxnp.obj: zrdxnp.asm zrdxdpmi.asm prot.inc segdefs.asm &
+zrdxnp.obj: zrdxnp.asm prot.inc segdefs.asm &
 	layout.inc &
 	traps.inc autolbl.inc protdata.asm closerec.asm prothand.asm &
 	prothan2.asm &
@@ -190,23 +230,28 @@ zrdxrdf.obj: zrdxrdf.asm prot.inc segdefs.asm layout.inc &
 	realhand.asm gmacros.asm &
 	dpmifunc.asm dpmifun2.asm vcpiemu.asm mem.asm protinit.asm &
 	realinit.asm realini2.asm &
-	rdfldr.asm extender.asm extende2.asm smm.asm swapmm.asm &
-	segend.asm
+	rdfldr.asm extender.asm extende2.asm vendor.asm smm.asm &
+	swapmm.asm segend.asm
 	$(NASM) zrdxrdf.asm -o zrdxrdf.obj
 
-install: binder\zrdxbind.com zrdxconf.exe zrdxdpmi.exe &
-	binder\stub-le.exe binder\stub-pe.exe binder\stub-pmx.exe &
-	binder\stub-rdf.exe .SYMBOLIC
-	copy binder\zrdxbind.com ..\bin\zrdxbind.com
+install: binder\zbind.exe binder\zbind32w.exe zconf.exe zconf32w.exe &
+	zrdxdpmi.exe binder\stub-le.exe binder\stub-pe.exe &
+	binder\stub-pmx.exe binder\stub-rdf.exe .SYMBOLIC
+	copy binder\zbind.exe ..\bin\zbind.exe
+	copy binder\zbind32w.exe ..\bin\zbind32w.exe
 	copy binder\stub-le.exe ..\bin\stub-le.exe
 	copy binder\stub-pe.exe ..\bin\stub-pe.exe
 	copy binder\stub-pmx.exe ..\bin\stub-pmx.exe
 	copy binder\stub-rdf.exe ..\bin\stub-rdf.exe
-	copy zrdxconf.exe ..\bin\zrdxconf.exe
+	copy zconf.exe ..\bin\zconf.exe
+	copy zconf32w.exe ..\bin\zconf32w.exe
 	copy zrdxdpmi.exe ..\bin\zrdxdpmi.exe
 
 clean: .SYMBOLIC
 	-del *.obj
+	-del zbind*.obj
+	-del zconf*.obj
+	-del zcfg*.obj
 	-del *.err
 	-del *.map
 	-del *.o
@@ -217,12 +262,17 @@ clean: .SYMBOLIC
 	-del zrdxrdf.exe
 	-del zrdxpe0.exe
 	-del zrdxpu.exe
+	-del zrdxpm0.exe
+	-del zrdxpmu.exe
 	-del zrdxrdf0.exe
 	-del zrdxru.exe
 	-del aligner.exe
-	-del zrdxconf.exe
+	-del align32w.exe
+	-del zconf.exe
+	-del zconf32w.exe
 	-del zrdxdpmi.exe
-	-del binder\zrdxbind.com
+	-del binder\zbind.exe
+	-del binder\zbind32w.exe
 	-del binder\stub-le.exe
 	-del binder\stub-pe.exe
 	-del binder\stub-pmx.exe

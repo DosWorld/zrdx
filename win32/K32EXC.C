@@ -105,7 +105,8 @@ static int seh_walk(ExcRecord *rec, Context *ctx)
     for (fr = (DWORD *)teb[0]; (DWORD)fr != 0xFFFFFFFFUL;
             fr = (DWORD *)fr[0]) {
         if ((DWORD)fr & 3 || (DWORD)fr <= prev ||
-                (DWORD)fr >= teb[1] || fr[1] == 0)
+                (DWORD)fr < 0x1000UL || (DWORD)fr >= teb[1] ||
+                fr[1] == 0)
             break;
         prev = (DWORD)fr;
         d = ((SehProc)fr[1])(rec, fr, ctx, dc);

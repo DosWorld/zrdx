@@ -33,11 +33,11 @@ if args.bound:
   shutil.copyfile(args.bound/source,w/target)
  b += ['rlink le /zrdx /o=LE.EXE LE.RDO > LE.BLD',
        'if errorlevel 1 goto bad',
-       'ZRDXBIND -r -n -y LE.EXE >> LE.BLD',
+       'ZBIND -r -n -y LE.EXE >> LE.BLD',
        'if errorlevel 1 goto bad',
-       'ZRDXCONF /B0 LE.EXE >> LE.BLD',
+       'ZCONF /B0 LE.EXE >> LE.BLD',
        'if errorlevel 1 goto bad',
-       'ZRDXCONF /B0 PE.EXE > PE.BLD','if errorlevel 1 goto bad']
+       'ZCONF /B0 PE.EXE > PE.BLD','if errorlevel 1 goto bad']
 
 for width in (16,32):
  b += [r'C:\HX\BIN\HDPMI'+str(width)+'.EXE -r > HDP'+str(width)

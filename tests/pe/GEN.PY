@@ -563,7 +563,7 @@ def generate(folder):
     for name in cases:
         pre = 'if "%1"=="P2" ' if name in PMXONLY else ""
         lines += [pre + "R:" + chr(92) + "BIN" + chr(92)
-                  + "zrdxbind -y " + name + ".PE " + name
+                  + "zbind -y " + name + ".PE " + name
                   + ".EXE > NUL",
                   pre + "if errorlevel 1 echo " + name
                   + " BIND_FAILED >> RESULT.LOG",

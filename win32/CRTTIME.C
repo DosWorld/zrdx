@@ -117,6 +117,36 @@ static Tm *fill(time_t t, Tm * tm)
     return tm;
 }
 
+long crt_time_from_sys(const void *stp)
+{
+    const SysTime *st = stp;
+    long t;
+
+    if (st->year < 1970)
+        return 0;
+    t = days_from_civil(st->year, st->month, st->day) * 86400L +
+        st->hour * 3600L + st->minute * 60L + st->second;
+    return t < 0 ? 0 : t;
+}
+
+void crt_sys_from_time(long t, void *stp)
+{
+    SysTime *st = stp;
+    Tm tm;
+
+    if (t < 315532800L)
+        t = 315532800L;
+    fill(t, &tm);
+    st->year = (WORD)(tm.tm_year + 1900);
+    st->month = (WORD)(tm.tm_mon + 1);
+    st->day = (WORD)tm.tm_mday;
+    st->wday = (WORD)tm.tm_wday;
+    st->hour = (WORD)tm.tm_hour;
+    st->minute = (WORD)tm.tm_min;
+    st->second = (WORD)tm.tm_sec;
+    st->msec = 0;
+}
+
 Tm *__cdecl gmtime(const time_t * t)
 {
     if (*t < 0)

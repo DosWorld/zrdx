@@ -46,6 +46,11 @@ static void stdio_init(void)
     _iob[2]._flag = _IOWRT | _IONBF;
 }
 
+void crt_stdio_init(void)
+{
+    stdio_init();
+}
+
 FILE *__cdecl __iob_func(void)
 {
     stdio_init();
@@ -290,11 +295,22 @@ unsigned __cdecl fread(void *buf, unsigned size, unsigned count,
                        FILE * f)
 {
     char *p = buf;
-    unsigned want = size * count, got = 0, k;
+    unsigned want, got = 0, k;
     int c;
 
-    if (size == 0 || count == 0)
+    if (buf == NULL || size == 0 || count == 0)
         return 0;
+    if (count > 0xFFFFFFFFUL / size) {
+        crt_errno = CRT_EINVAL;
+        return 0;
+    }
+    stdio_init();
+    if (!(f->_flag & (_IOREAD | _IORW))) {
+        f->_flag |= _IOERR;
+        crt_errno = CRT_EBADF;
+        return 0;
+    }
+    want = size * count;
     while (got < want) {
         if (f->_cnt > 0 && !(f->_flag & WRACT)) {
             k = want - got < (unsigned)f->_cnt ? want - got :
@@ -303,6 +319,33 @@ unsigned __cdecl fread(void *buf, unsigned size, unsigned count,
             f->_ptr += k;
             f->_cnt -= (int)k;
             got += k;
+            continue;
+        }
+        if (want - got >= BUFSIZ && !(f->_flag & _IOSTRG) &&
+                (crt_fdstate(f->_file) & 3) == 0) {
+            unsigned chunk = want - got;
+            int n;
+
+            if (f->_flag & WRACT) {
+                n = drain(f);
+                f->_flag &= ~WRACT;
+                if (n == EOF)
+                    break;
+            }
+            if (f == &_iob[0])
+                fflush(&_iob[1]);
+            if (chunk > 0x40000000U)
+                chunk = 0x40000000U;
+            n = _read(f->_file, p + got, chunk);
+            if (n == 0) {
+                f->_flag |= _IOEOF;
+                break;
+            }
+            if (n < 0) {
+                f->_flag |= _IOERR;
+                break;
+            }
+            got += (unsigned)n;
             continue;
         }
         c = _filbuf(f);
@@ -318,15 +361,52 @@ unsigned __cdecl fwrite(const void *buf, unsigned size,
                         FILE * f)
 {
     const char *p = buf;
-    unsigned want = size * count, put = 0, k;
+    unsigned want, put = 0, k;
 
-    if (size == 0 || count == 0)
+    if (buf == NULL || size == 0 || count == 0)
         return 0;
+    if (count > 0xFFFFFFFFUL / size) {
+        crt_errno = CRT_EINVAL;
+        return 0;
+    }
+    stdio_init();
+    if (!(f->_flag & (_IOWRT | _IORW))) {
+        f->_flag |= _IOERR;
+        crt_errno = CRT_EBADF;
+        return 0;
+    }
+    want = size * count;
     while (put < want) {
+        if (want - put >= BUFSIZ && !(f->_flag & RDACT) &&
+                !(f->_flag & _IOSTRG) &&
+                (crt_fdstate(f->_file) & 1) == 0) {
+            unsigned chunk = want - put;
+            int n;
+
+            if (f->_flag & WRACT) {
+                if (drain(f) == EOF)
+                    break;
+            }
+            if (chunk > 0x40000000U)
+                chunk = 0x40000000U;
+            n = _write(f->_file, p + put, chunk);
+            if (n < (int)chunk) {
+                f->_flag |= _IOERR;
+                if (n > 0)
+                    put += (unsigned)n;
+                break;
+            }
+            put += (unsigned)n;
+            continue;
+        }
         if ((f->_flag & _IONBF) && put > 0 &&
                 !(f->_flag & RDACT)) {
-            int n = _write(f->_file, p + put, want - put);
+            unsigned chunk = want - put;
+            int n;
 
+            if (chunk > 0x40000000U)
+                chunk = 0x40000000U;
+            n = _write(f->_file, p + put, chunk);
             if (n <= 0) {
                 f->_flag |= _IOERR;
                 break;

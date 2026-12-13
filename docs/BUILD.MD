@@ -8,7 +8,8 @@ C/link tools. TP7, FPC and emu2 do not build this project.
 - Host: NASM 3.01 and Python 3.9+ (tests/CHECK.PY and the other runners).
 - DOSBox-X (tested with 2024.03.01) for the DOS build and fixtures.
 - A DOS tool tree (drive C:) with BIN\NASM.EXE (0.98.39), UPX.EXE (5.1.0),
-  RLINK.EXE and, for the HDPMI comparison, HX\BIN\HDPMI16/32.EXE.
+  and, for the HDPMI comparison, HX\BIN\HDPMI16/32.EXE. RLINK.EXE is
+  vendored in assets/ and staged by tests/CHECK.PY as R:\TOOLS.
 - Open Watcom (drive D:): WATCOM\BINW with WMAKE, WLINK, WCL/WCL386
   (tested with version 2.0 beta dated 2025-03-21); the directory is
   WATCOM, not WATCOME.
@@ -85,14 +86,14 @@ python3 tests/CHECK.PY --work /tmp/ZRDXVCPI --profile vcpi --bugs-only
 disables XMS; VCPI enables EMS emm386 and active startup. HOST.LOG records
 1687h, DE00h and 4300h discovery rather than inferring a provider from a
 setting alone. HDPMI16/32 native comparisons and HDPMI32 bound LE/PE/RDF qualification
-are recorded in D09RUNS.JSN; this does not substitute for built-in tests.
+are supported by `tests/dpmi/REFRUN.PY` and `tests/dpmi/REPORT.PY`; this does not substitute for built-in tests.
 DOSBox-X 2024.03.01 fails the VCPI profile (PROBE, UNSUP, CBACK,
 PHYSMAP, MAPEXIT, CBEXIT) with old and new tools alike; the same
 cases pass under QEMU with JEMMEX (QCHECK.PY --profile vcpi), so
 use QEMU for VCPI.
 --supplied diagnoses existing bin artifacts without rebuilding; it is
 not evidence that current sources build. --real-clip uses the DOSBox
-clipboard and has different format/text semantics; see HISTORY.MD (archive STAGE1).
+clipboard and has different format/text semantics; see HISTORY.TXT and ../history.txt.
 
 ## Explicit native DPMI candidate
 
@@ -130,10 +131,11 @@ The observed DOSBox profile also does not trap private-stack reads in
 KST16/32; QEMU supplies these CPU-fault checks. The earlier host passed NEST16/32 on
 normal, auto and dynamic. Current tasks 106-110 qualification uses QEMU for
 all 55 cases on RAW/XMS/VCPI, plus 17 bound cases per backend and the
-99-result DOSBox packed-loader suite. See D09R6.MD and fix39-* manifests.
+99-result DOSBox packed-loader suite. See D09ABI.MD and the qualification
+runners in tests/dpmi/.
 The earlier 39-case DOSBox subset is historical, not a current full-suite
 qualification. Current required CPU-fault evidence comes from QEMU.
-See D09WORK.MD, D09RUNS.JSN and D09ABI.MD for current exact evidence.
+See D09ABI.MD and tests/dpmi/MATRIX.PY for exact qualification criteria.
 No native artifact is installed by NATIVE.PY itself. The qualified
 release now includes bin/zrdxdpmi.exe; see the installation section.
 
@@ -147,6 +149,12 @@ wmake all
 wmake install
 ```
 
+On a Windows host, run `src\build.bat` (which drives `src\mkwin.py`:
+host NASM, DOS Open Watcom `wmake unpacked` inside a hidden DOSBox-X
+session using a private copy of `dosbox-x.conf`, host UPX, and Win32
+`align32w.exe`) to build and install `zbind.exe`, `zbind32w.exe`,
+`zconf.exe`, `zconf32w.exe`, `zrdxdpmi.exe`, and `stub-*.exe`.
+
 The makefile now defaults to numeric -O9, accepted by DOS NASM 0.98.39.
 The former -Ox failed before assembly. Host NASM is the verified full
 build route; the installed DOS NASM also builds the regression fixtures.
@@ -157,11 +165,13 @@ No assertion of byte-identical output between assembler versions is made.
 Assembly roots zrdx.asm, zrdxpe.asm and zrdxrdf.asm include the shared
 runtime and select LE, PE and RDF loaders. NASM -> OMF -> DOS WLINK ->
 UPX -9 --8086 -> aligner yields the default 14336-byte packed stubs.
-Watcom WCL builds zrdxconf.exe and aligner.exe; binder/bnd.asm -> NASM
-binary -> UPX yields zrdxbind.com. The user explicitly approved increasing
-PSTUBSZ from 13312 to 14336 on 2026-10-18 (HISTORY.MD task 094).
-stub-pmx.exe alone uses PMXSZ = 18944 (18432 approved 2026-11-05,
-18944 on 2026-11-11). Runtime
+Open Watcom WCC/WCL (16-bit DOS + UPX) and WCC386/WCL386 (32-bit Win32)
+build binder\zbind.exe, binder\zbind32w.exe, zconf.exe, and zconf32w.exe
+from binder\zbind.c, zconf.c, and the shared zcfg.c/zcfg.h module;
+HOSTCC builds aligner.exe. The user explicitly approved increasing
+PSTUBSZ from 13312 to 14336 on 2026-10-18 (HISTORY.TXT task 094).
+stub-pmx.exe alone uses PMXSZ = 19456 (18432 approved 2026-11-05,
+18944 on 2026-11-11, 19456 for .ZLL -> .DLL lookup). Runtime
 resource capacities and initialized code totals are unchanged.
 
 The unpacked 29184-byte forms remain available. Select them consistently
@@ -177,7 +187,7 @@ make does not track a changed variable value. The make-variable selection
 is verified by dry run; the unpacked binaries
 retain their prior 99-result qualification. Do not mix format stubs from
 different builds. The installed bin/ set uses the qualified packed forms;
-D09WORK.MD/TOOLS.JSN identify hashes, tests and retained CPU-profile limits.
+D09ABI.MD and CHECK.PY (RESULT.JSN) identify sizes, tests and retained CPU-profile limits.
 
 Source files over 1300 lines are split into two parts that
 assemble as one text: nathost.asm, extender.asm, prothand.asm,
@@ -196,28 +206,28 @@ places only, and never add the number anywhere else (other
 documents point to the root README.MD):
 
 - src/realinit.asm (stub banner, all four stubs),
-- src/zrdxconf.c (zrdxconf banner),
+- src/zconf.c (zconf banner),
 - src/aligner/aligner.c (aligned MZ header text),
-- src/binder/bnd.asm (zrdxbind banner),
+- src/binder/zbind.c (zbind banner),
 - file_id.diz.
 
 Then rebuild, run CHECK.PY and MATRIX.PY and install the tools
 whose bytes changed (see "Installation and use"). Check that no
-other place has it: grep -rn "OSE" --exclude-dir=EVID . (the
+other place has it: `grep -rn "OSE" .` or `python3 tests/build/DOCCHECK.PY` (the
 older 0.51OSE in history.txt and README.MD is history).
 
 ## Installation and use
 
-wmake install copies seven matching files into ../bin: zrdxbind.com,
-zrdxconf.exe, zrdxdpmi.exe, stub-le.exe, stub-pe.exe,
-stub-pmx.exe and stub-rdf.exe.
+wmake install copies nine matching files into ../bin: zbind.exe,
+zbind32w.exe, zconf.exe, zconf32w.exe, zrdxdpmi.exe, stub-le.exe,
+stub-pe.exe, stub-pmx.exe and stub-rdf.exe.
 Keep them together: the binder loads its stubs relative to its own
 executable. Back up the previous set before replacing it. Install only
 after source build and regression checks pass. wmake also builds the
 product zrdxdpmi.exe from src/zrdxnp.asm (host + PE loader);
 NATIVE.PY --build-only builds the host-only zrdxdpmi.asm, and
---image zrdxnp the product, for the fixtures. TOOLS.JSN records the prior-set backup. There is
-no remote upload/deployment target.
+--image zrdxnp the product, for the fixtures. Back up the previous bin/ set
+before replacing it; there is no remote upload/deployment target.
 
 ```sh
 python3 tests/le/LECHK.PY --self
@@ -231,9 +241,9 @@ runs only the host part; the DOS part needs the ZRDX_* variables.
 
 ```bat
 wcl386 -l=dos4g -bt=dos HELLO.C
-R:\BIN\zrdxbind -c HELLO.EXE HELLZ.EXE
+R:\BIN\zbind -c HELLO.EXE HELLZ.EXE
 HELLZ.EXE
-R:\BIN\zrdxconf HELLZ.EXE
+R:\BIN\zconf HELLZ.EXE
 ```
 
 -c creates a bound copy; -r replaces a stub in-place; -n
@@ -245,16 +255,22 @@ RDF image, -pe on a PE with imports, both switches, or a switch
 with -w is an error (exit code 1, no output file):
 
 ```bat
-R:\BIN\zrdxbind -c -pmx HOST.EXE HOSTZ.EXE
+R:\BIN\zbind -c -pmx HOST.EXE HOSTZ.EXE
 ```
 
-PE support (stub-pmx.exe): DLLs, imports, TLS and SEH; delay
-imports are rejected (PEABI.MD, SDK.MD).
+PE support (stub-pmx.exe and zrdxdpmi.exe): DLLs, imports by name and 16-bit
+ordinal, forwarders, TLS, SEH, and `MODULE.DLL!symbol` unresolved-import
+diagnostics; delay imports are rejected. Every library load tries `.ZLL` first
+and falls back to `.DLL` (see ZLL.MD, WIN32.MD, SDK.MD). For PE32 images,
+`zbind` / `zbind32w` writes a single-hop split `MZ` + `PE32` dual Win32/DOS
+layout (clearing stale out-of-range COFF `PointerToSymbolTable` values on
+`upx -9 --strip-relocs=0` images and refusing silent two-hop fallback).
 
 ## Test input, converter and output relationships
 
 - tests/rdf/*.ASM plus T.INC -> BUILD/ONE/ONER/ONELE/ONEN.BAT using
-  DOS NASM, RLINK/WLINK and zrdxbind -> EXE/COM -> RUN.BAT -> RUN.LOG.
+  DOS NASM, RLINK (assets/RLINK.EXE, first in PATH)/WLINK and
+  zbind -> EXE/COM -> RUN.BAT -> RUN.LOG.
   Expected success/error statuses are in CHK/CHKN and the fixture code.
 - tests/dpmi/*.ASM -> PROBE.BAT and ../rdf/ONE.BAT -> EXE/COM ->
   PROBE, UNSUP, CBACK, PHYSMAP, MAPEXIT, CBEXIT and HOST .LOG files.
@@ -263,7 +279,7 @@ imports are rejected (PEABI.MD, SDK.MD).
   clipboard bytes for translation tests and chains unrelated INT 2Fh.
 - tests/pe/HELLO.ASM, RELOC.ASM (linked at three bases) -> host NASM
   -> .BIN; GEN.PY -> 24 .PE inputs (3 valid, 21 invalid) and RUN.BAT
-  -> zrdxbind -> EXE -> RESULT.LOG.
+  -> zbind -> EXE -> RESULT.LOG.
 - tests/mz/GEN.PY -> six EXE inputs and RUN.BAT -> aligner -> RESULT.LOG;
   verify() checks exact payload preservation and unchanged rejected files.
 - tests/bind/GEN.PY -> six BAD inputs (MZ, LE, RDF headers), two
@@ -273,9 +289,27 @@ imports are rejected (PEABI.MD, SDK.MD).
   RESULT.JSN with provider identification and all five tool SHA256 values.
 - tests/mem/MEM.C -> BUILD.BAT with Watcom -> MEMD/MEMC/MEMZ.EXE ->
   RUN.BAT. Its old stored numbers are not new qualification evidence.
+- tests/zll/TESTZLL.PY -- builds Watcom `.ZLL` + `.DLL` pairs and split
+  `MZ`+`PE32` executables (including UPX `--strip-relocs=0`), verifying `.ZLL`
+  priority on DOSBox-X, native execution on Windows, `stub-pmx` CPU exception
+  SEH + `.ZLL` detach, `GetCommandLine` path quoting with spaces, and
+  `MODULE.DLL!symbol` diagnostics.
+- tests/win32/TESTWFS.PY -- builds `TWFS.C` and `TOPT.C` against the Win32
+  system DLLs, verifying wide-path (`*W`) filesystem/CRT exports, LFN
+  `GetModuleFileNameA`, `FileTimeToDosDateTime`, `GetDiskFreeSpaceExA`,
+  `_wgetenv`, `%COMSPEC% /C` `system`/`_wsystem`, 8254 PIT
+  `QueryPerformanceCounter`/`GetTickCount` resolution and monotonicity, 32-bit
+  assembly memory/string primitives (`MEMSTR.ASM`), large binary I/O, heap
+  coalescing, `UCRTBASE` stdio, and throughput benchmarks under both
+  `zrdxdpmi.exe` and `stub-pmx.exe`.
+- tests/setup/ZRDXCONF.PY -- tests `zconf.exe` (DOSBox-X) and `zconf32w.exe`
+  (host Windows) configuration trailer creation and option updates.
+- tests/build/MKCHECK.PY and tests/build/DOCCHECK.PY -- host-only checks for
+  `src/makefile` `%include` dependencies and documentation/link/export
+  consistency.
 
-Generated fixtures/binaries stay in scratch. Saved release evidence and
-its provenance are described in D09R6.MD and the portable-record section below. Text changes use ASCII/CRLF
+Generated fixtures/binaries stay in scratch. Saved qualification criteria and
+provenance are described in D09ABI.MD and the qualification-record section below. Text changes use ASCII/CRLF
 and DOS 8.3 names; modified C was formatted with astyle. wmake clean
 removes build outputs only in the selected source directory.
 
@@ -285,45 +319,31 @@ KST16/32 and fails their required private-page fault assertions on the
 observed CPU profiles; it is not a full release qualification command.
 
 To reproduce independent-provider comparisons, build native fixtures,
-assemble PORTABLE=1 LIM16/32 for valid-input comparison as documented in
-D09WORK.MD, then run REFRUN.PY --work /tmp/ZRDXREF --fixtures
-/tmp/PORTABLE --bound /tmp/ZRDXWORK. The --bound argument
-names a qualified CHECK work tree; LE/RDF status 42 and quiet PE/PROBE
-output are checked under HDPMI32. RUNS.TSV -> REPORT.PY -> D09RUNS.JSN
-retains the actual final input hashes; SIZES.PY and PERF.PY generate the
-size and latency records. No generated fixture is an input source.
+assemble PORTABLE=1 LIM16/32 for valid-input comparison, then run
+REFRUN.PY --work /tmp/ZRDXREF --fixtures /tmp/PORTABLE --bound
+/tmp/ZRDXWORK. The --bound argument names a qualified CHECK work tree;
+LE/RDF status 42 and quiet PE/PROBE output are checked under HDPMI32.
+RUNS.TSV and REPORT.PY check input hashes and gate completeness; SIZES.PY
+and PERF.PY generate size and latency records in scratch. No generated
+fixture is an input source.
 
-## Portable qualification records
+## Qualification records
 
 CATALOG.PY is the shared native/bound/auxiliary expectation source.
-Run REPORTUT.PY for host-side negative validation tests. The checked-in
-RUNS.TSV points to small source manifests under docs/EVID using relative
-paths and SHA256 hashes, never to scratch directories. To regenerate:
-
-```sh
-python3 tests/dpmi/REPORTUT.PY
-python3 tests/dpmi/REPORT.PY
-python3 tests/dpmi/LEDGER.PY
-python3 tests/dpmi/PERF.PY
-```
-
-For a new package, archive the exact completed runner manifests under new
-DOS8.3 EVID names, mark prior gates historical and add the seven current
-native/bound/legacy gates with matching source/tool hashes in TOOLS.JSN.
-REPORT.PY rejects absent/partial/stale gates before writing output. It does
-not rebuild executables or manufacture missing success fields. Preserve
-archived sources byte-for-byte; update the index hash only for a newly
-reviewed source record. Temporary FreeDOS images need not be retained.
-ASSERT.TSV is manually authored clause-to-assertion input; LEDGER.PY checks
-its anchors and fixture evidence and writes D09ASRT.TSV. MANUAL-CONTRACTS
-labels are reviewed links, not an automated proof of full conformance.
-ASSERT.TSV distinguishes standard, host-policy and cpu-contract entries;
-there are 28 current assertions. EVID also retains three unindexed early
-bound-run manifests, moved from the docs root during cleanup.
+The checked-in `RUNS.TSV`, `ASSERT.TSV`, `COVER.TSV`, and `ENVCOV.TSV` inputs
+live under `tests/dpmi/` and describe the release gates, clause assertions, and
+49-call coverage using relative paths and SHA256 hashes (never scratch
+directories). When an archived `docs/EVID` campaign manifest tree is present,
+`REPORTUT.PY`, `REPORT.PY`, and `LEDGER.PY` validate gate completeness,
+anchors, and fixture evidence; `PERF.PY --before DIR1 --after DIR2` compares
+matched QEMU `icount` runs.
+MANUAL-CONTRACTS labels are reviewed links, not an automated proof of full
+conformance. ASSERT.TSV distinguishes standard, host-policy and cpu-contract
+entries; there are 28 current assertions.
 
 ## Hardening and matched timing (tasks 106-110)
 
-D09R6.MD distinguishes normative clauses from host policies and records the
+D09ABI.MD distinguishes normative clauses from host policies and records the
 bounded exhaustion/rollback/nested-event tests. Use --timeout 600 for the
 expanded native QEMU campaign on a busy host; this is a runner watchdog,
 not a change to DOS memory, callback or stack limits. For matched timings:
@@ -339,9 +359,8 @@ python3 tests/dpmi/PERF.PY --before /tmp/ZRTPRE --after /tmp/ZRTPOST
 ```
 
 Save the previous installed host before replacement. Use the same freshly
-built LATENC.COM for both runs. The checked-in EVID/PERF39.JSN contains
-samples and manifests; `python3 tests/dpmi/PERF.PY` regenerates the table
-without disk images. Do not interpret icount virtual ticks as hardware
+built LATENC.COM for both runs. `python3 tests/dpmi/PERF.PY` compares
+matched timing runs without disk images. Do not interpret icount virtual ticks as hardware
 cycles. Old nine-sample timing inputs do not match the new five-path schema.
 CHECK.PY records the source ID captured for its build, not a new ID read
 from potentially edited sources after a long run.
@@ -396,7 +415,7 @@ QCHECK counts include HOST: native RAW/XMS have 58 cases (55 plus discovery
 and two auxiliaries); native VCPI has 56. Each bound campaign has 18
 (17 plus discovery). The ordinary campaign has 99 successful results,
 including two LFN passes. Build-only results never count as passing gates.
-See the portable-record section before archiving a new release. Do not
+See the qualification-record section above before recording a new release. Do not
 replace current qualification records merely because a build completed.
 
 ## Workspace hygiene
@@ -404,9 +423,10 @@ replace current qualification records merely because a build completed.
 Keep generated COM/EXE/OBJ files, logs, traces and emulator images in the
 private working copies. bin/ is the installed release, not disposable
 build scratch. tests/mem retains sources and batch scripts; its three
-EXEs must be rebuilt as described in MEMTEST.MD. Closed review documents
-are consolidated in HISTORY.MD. EVID manifests and converter inputs are
-retained because report regeneration and historical comparisons use them.
+EXEs (`MEMD.EXE`, `MEMC.EXE`, `MEMZ.EXE`) must be rebuilt from `tests/mem/MEM.C`
+using `tests/mem/BUILD.BAT`. Closed task and release notes are recorded in
+HISTORY.TXT and ../history.txt. Generator scripts and test inputs under
+tests/ are retained because verification and historical comparisons use them.
 
 ## VENDOR test (experimental)
 
@@ -445,33 +465,39 @@ SWAP-only ceilings: Text 10340 (native 17956), Text16 912
 stubs 15872. A SWAP build does not change ordinary builds.
 
 SWAPRUN.PY --fail builds a tree with SWAPFAIL as well and runs
-SWAPW (write error) and SWAPR (read error) on RAW; see
-SWAPDES.MD.
+SWAPW (write error) and SWAPR (read error) on RAW (`tests/swap/SWAPRUN.PY`
+and `src/swapmm.asm`).
 
 The swap size of the native host is in its command line:
 
     zrdxdpmi /S20 PROG.EXE
 
-The swap size of bound programs is set with zrdxconf:
+The swap size of bound programs is set with zconf:
 
-    zrdxconf /S20 PROG.EXE
+    zconf /S20 PROG.EXE
 
 /S takes hex megabytes (0-80, 0 = off, the default). The
 fixtures use /S10 (16 MB).
 
-If the file has no ZRDX block, zrdxconf appends one with the
+If the file has no ZRDX block, zconf appends one with the
 defaults (flags 0, swap 0, transfer buffer 400h, XMS FFFFFFFFh,
-low memory F000h), then applies the options. A rejected option
-leaves the file unchanged.
+low memory F000h), then applies the options. A rejected
+option leaves the file unchanged.
 
-## Win32 DLLs (tasks 178, 179)
+## Win32 DLLs (tasks 178, 179, 210-214)
 
-KERNEL32.DLL and USER32.DLL are built in DOS with Open Watcom:
-`cd win32` and `BUILD.BAT` (BUILD.LOG lists compiler errors and
-"NOT BUILT" if a DLL is missing). CHECK.PY builds them for its
-tests. For a release copy them to bin/: a Win32 program finds
-them next to itself or in the current directory. The same
-build makes MSVCRT.DLL and UCRTBASE.DLL (docs/MSVCRT.MD; both
-link the objects listed in win32/CRTCOM.LNK; the math part is
-NASM, CRTM.ASM and CRTJMP.ASM). They are not
-part of the stub set, so TOOLS.JSN does not hash them.
+- `win32\BUILD.BAT` (run inside DOS / DOSBox-X with Open Watcom
+  `wcc386 -zq -ox -s -ecc -fpi87 -bt=nt`, NASM `-f obj`, and `wlink`) builds 7
+  code DLLs (`BUILD.LOG` lists compiler errors and `"NOT BUILT"` if a DLL is
+  missing): `KERNEL32.DLL` (167 exports), `MSVCRT.DLL` (368 exports),
+  `UCRTBASE.DLL` (393 exports, sharing `CRTCOM.LNK` + `UCRTBASE.LNK`),
+  `USER32.DLL` (37 exports), `NTDLL.DLL` (11 exports), `ADVAPI32.DLL` (10
+  exports), and `SHELL32.DLL` (6 exports). Shared 32-bit memory/string
+  primitives (`MEMSTR.ASM`), exception stubs (`K32EXA.ASM`), and CRT math/setjmp
+  modules (`CRTM.ASM`, `CRTJMP.ASM`) are assembled with NASM.
+- `python win32\GENFWD.PY win32\KERNEL32.LNK win32\KERNELBA.DLL KERNELBASE.DLL`
+  generates the 8th DLL, `KERNELBA.DLL` (167 forwarder-only exports to
+  `KERNEL32.<Name>`).
+- `CHECK.PY` builds these DLLs for its tests. Copy all 8 `.DLL` files into
+  `bin\` for release/testing (`ZLL.MD` and `WIN32.MD` describe `.ZLL` -> `.DLL`
+  lookup order).

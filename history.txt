@@ -1,4 +1,4 @@
-After 0.53OSE
+Version 0.54OSE
 - No-LFN DOS: the extender translates the plain INT 21h AH=60h
   (true name) and AX=6C00h (extended open, name in DS:SI), so
   GetFullPathNameA/CreateFileA work without the LFN API (ASM.EXE
@@ -8,6 +8,70 @@ After 0.53OSE
   VirtualProtect; MSVCRT __p__iob, __lc_codepage (data),
   __p___mb_cur_max, __setusermatherr, _lock, _unlock, tmpnam
   (docs/WIN32.MD; test tests/win32/TMSX.C).
+- Portable C89 tools & Windows host build: replaced the 16-bit assembly
+  zrdxbind.com and zrdxconf.exe with portable C89 zbind.exe /
+  zbind32w.exe (src/binder/zbind.c) and zconf.exe / zconf32w.exe
+  (src/zconf.c) sharing src/zcfg.c / src/zcfg.h for 14-byte "ZRDX"
+  trailer and DOS LFN / Win32 / POSIX file I/O. Added src/build.bat
+  (src/mkwin.py) to assemble OMF objects with host NASM, build tools and
+  stubs with Open Watcom in a hidden DOSBox-X session, pack/align on the
+  host, and install all 9 binaries into bin/ (tests/setup/ZRDXCONF.PY).
+- Single-hop split MZ + PE32 binding: zbind / zbind32w now places
+  e_lfanew directly at "PE\0\0" below 0x1000 with the 16-bit DOS extender
+  stub between the PE headers and the first section, enabling one bound
+  .EXE (including upx -9 --strip-relocs=0 builds) to run natively on
+  both Win32/WOW64 and DOS/DPMI. Stale out-of-range COFF
+  PointerToSymbolTable / NumberOfSymbols fields are cleared
+  automatically, legacy two-hop files are upgraded on re-bind, and
+  silent two-hop fallback is refused for valid PE32 executables.
+- .ZLL -> .DLL library lookup: stub-pmx.exe (PMXSZ = 19,456 bytes) and
+  zrdxdpmi.exe search <STEM>.ZLL before <STEM>.DLL for every static
+  import, export forwarder, and LoadLibrary call, letting dual-platform
+  programs ship native Windows *.DLLs alongside DOS/DPMI *.ZLL
+  libraries in one folder (docs/ZLL.MD; test tests/zll/TESTZLL.PY).
+- Unresolved PE import diagnostics: peldr.asm and peimp.asm now report
+  the exact missing symbol or 16-bit ordinal ("ZRDX loader error:
+  unresolved PE import: MODULE.DLL!symbol" or "MODULE.DLL!#ordinal").
+- stub-pmx CPU exception handling & command-line quoting: excom in
+  win32/K32EXA.ASM detects DPMI exception frames placed on the client
+  stack (ss == [ebp + 64] && esp < [ebp + 60]) and places the synthetic
+  Win32 SEH context below esp, restoring full SEH unwinding,
+  SetUnhandledExceptionFilter, CRT signal(), "Unhandled exception
+  XXXXXXXX at XXXXXXXX", and .ZLL/.DLL DLL_PROCESS_DETACH cleanup on CPU
+  faults. GetCommandLineA / GetCommandLineW (win32/KERNEL32.C) now quote
+  executable paths containing spaces or tabs, and GetModuleFileNameA
+  expands canonical long names via INT 21h AX=7160h CL=2 when LFN is
+  active.
+- Monotonic PIT-backed timers: QueryPerformanceCounter and 1-ms
+  GetTickCount / Sleep in win32/K32TIME.C combine BDA 0040:006Ch ticks
+  (with midnight wrap detection) and atomic 8254 PIT Read-Back (0xC2 on
+  port 43h/40h in Mode 2 and Mode 3) with rollover skew reconciliation
+  to provide a strictly monotonic 1,193,182 Hz counter.
+- New KERNEL32.DLL (and KERNELBA.DLL forwarder) exports: CreateFileW,
+  GetFileInformationByHandle, FileTimeToLocalFileTime,
+  FileTimeToDosDateTime, FindFirstFileW, FindNextFileW,
+  GetDiskFreeSpaceExA (FAT32 INT 21h 7303h with 36h fallback),
+  GetFileAttributesW, and SetFileAttributesW (test
+  tests/win32/TESTWFS.PY).
+- New MSVCRT.DLL and UCRTBASE.DLL exports: _chsize, _wchdir, _wgetcwd,
+  _wgetdcwd, _wfullpath, _wmkdir, _wrmdir, _wremove (_wunlink),
+  _wrename, _wstat / _stat, _wutime / _utime, _wgetenv, and real
+  %COMSPEC% /C command execution in system / _wsystem (INT 21h 4B00h +
+  4Dh with inherited Win32 environment block).
+- Win32/CRT 32-bit assembly & hot-path overhaul: moved shared memory
+  and string primitives (memcpy, memmove, memset, memcmp, memchr, str*,
+  wcs*, Rtl*Memory, lstr*) across KERNEL32, MSVCRT, UCRTBASE, and NTDLL
+  to dword-aligned 32-bit NASM (win32/MEMSTR.ASM) and enabled Open Watcom
+  -ox across win32/BUILD.BAT. Upgraded K32HEAP.C to an O(1) doubly-linked
+  free list with two-way physical coalescing, removed 4 KB chunking in
+  K32FILE.C ReadFile/WriteFile, made PIT Read-Back atomic (pushfd/cli)
+  with hardware x86 mul/div in GetTickCount, bypassed intermediate 4 KB
+  stdio buffers for large binary fread/fwrite, switched CRTFLT.C
+  exact_digits to base-10000 limb arithmetic, and fixed UCRTBASE
+  __acrt_iob_func initialization, setjmp/longjmp FS:[0] SEH restoration,
+  modf(+-inf), No-LFN DTA restoration, real-mode IVT NULL-pointer guards,
+  FNames frame sizing in src/peimp.asm, and virtual-only section handling
+  in src/binder/zbind.c (test tests/win32/TOPT.C).
 
 Version 0.51OSE
 - The project is moved to free tools: the assembler sources are rewritten for

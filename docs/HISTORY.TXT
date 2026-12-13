@@ -1,0 +1,427 @@
+ZRDX COMPLETED TASKS HISTORY
+============================
+
+Completed tasks moved from docs/BACKLOG.TXT are recorded below in
+chronological order.
+
+[T01] Implement shared trailer/file module and C configuration tools
+      (zconf.exe and zconf32w.exe)
+  - Implemented src/zcfg.h and src/zcfg.c with shared "ZRDX" + optional
+    "ZDLL" trailer read/write/truncate helpers, strict validation
+    (0..16 bytes, no ':', '\', '/', or control bytes < 0x20), and
+    portable DOS LFN (INT 21h 71xxh with SFN fallback) / Win32 / POSIX
+    file I/O.
+  - Implemented src/zconf.c supporting -dll <dir> (and -dll=<dir> /
+    empty reset) alongside /X, /T, /L, /M, /B, /S, /H.
+  - Code-reviewed and hardened 16-bit read/write count bounds and
+    malformed-header reporting.
+
+[T03] Implement DLL directory support in stub-pmx.exe
+  - Added 20-byte PEDllDir buffer in EBSS (src/layout.inc,
+    src/segdefs.asm) for stub-pmx (%ifdef PEMAX, %ifndef NativeHost).
+  - Implemented PEDllDirRead in src/pereg.asm (called from PERegMain
+    while CtxFile is open) verifying both "ZDLL" and "ZRDX" signatures
+    and strictly rejecting len == 0, len > 16, or ':', '\', '/', < 20h
+    with bad PE format (src/peldr.asm, exit status 255).
+  - Updated PEEnvDir and PELoadDll in src/peimp.asm (%ifndef NativeHost)
+    so DLLs load strictly from <exe_dir><PEDllDir>\ (or <exe_dir> when
+    empty) with no CWD fallback and overflow guard against CWD leak.
+
+[T02] Rewrite binder in C (zbind.exe and zbind32w.exe)
+  - Created portable C89 src/binder/zbind.c using shared src/zcfg.h and
+    src/zcfg.c.
+  - Preserved full header-chain walking (MZ with e_lfanew rule, BW,
+    PMW1, LE with LXDataPagesOff fixup, PE stub-pe/stub-pmx auto-choice
+    and -pe/-pmx validation, RDOFF2), -r/-c/-w/-y/-n/-dll switches,
+    own-directory stub lookup, DOS LFN, and atomic temporary-file
+    replacement.
+  - Fixed the legacy bnd.asm trailer bug ("ZRXC" vs "ZRDX") so existing
+    "ZRDX" and "ZDLL" trailer settings are preserved on re-bind.
+  - Code-reviewed and added cleanup of failed -w output files.
+
+[T04] Update build system, bin/ artifacts, and project documentation
+  - Updated src/makefile and added src/build.bat + src/mkwin.py to build
+    and install zbind.exe, zbind32w.exe, zconf.exe, zconf32w.exe,
+    zrdxdpmi.exe, and stub-*.exe (PMXSZ = 19456) into bin/ using a
+    hidden DOSBox-X session with a private config copy.
+  - Removed retired src/binder/bnd.asm, src/zrdxconf.c,
+    bin/zrdxbind.com, and bin/zrdxconf.exe.
+  - Updated README.MD, docs/BUILD.MD, and docs/SDK.MD in English.
+
+[NOTE] Architectural revision: retired the -dll / "ZDLL" sub-trailer
+       approach in favor of zero-config .DPL -> .DLL lookup in PEMAX
+       (tasks T06-T09), keeping the C implementations of zbind and zconf.
+
+[T06] Remove -dll / "ZDLL" from C tools (zcfg, zconf, zbind)
+  - Simplified src/zcfg.h and src/zcfg.c back to the standard 14-byte
+    "ZRDX" trailer while preserving shared portable DOS LFN / Win32 /
+    POSIX file I/O and re-bind trailer preservation.
+  - Removed -dll option and dlldir output from src/zconf.c and
+    src/binder/zbind.c; code-reviewed all 4 C89 files.
+
+[T07] Implement .DPL -> .DLL lookup in PE loader (src/peimp.asm)
+  - Updated PELoadDll in src/peimp.asm (%ifdef PEMAX, shared by
+    stub-pmx.exe and zrdxdpmi.exe) to try .DPL candidates first (FUser
+    with .DPL -> <exe_dir>\<stem>.DPL -> <stem>.DPL in CWD) and fall
+    back to .DLL / original name while keeping [ebp + FNames] intact for
+    module registration and error reporting.
+  - Adjusted PEMAX EText budget in src/segdefs.asm (11088 + FLX) and
+    verified all 6 NASM build roots.
+
+[T08] Rebuild binaries and update project documentation for .DPL -> .DLL
+  - Deduplicated PELoadDll stem/extension helper in src/peimp.asm,
+    rebuilt and installed all 9 binaries in bin/ via src/build.bat
+    (PMXSZ = 19456), and cleaned intermediate build files.
+  - Updated README.MD, docs/BUILD.MD, and docs/SDK.MD in English for
+    .DPL -> .DLL resolution and C tooling.
+
+[T09] Update test suites and write .DPL -> .DLL tests in hidden DOSBox-X
+  - Updated tests/setup/ZRDXCONF.PY for the 14-byte "ZRDX" trailer and
+    verified rejection of the removed -dll option.
+  - Created tests/dpl/TESTDPL.PY covering Win32 zbind32w/zconf32w, DOS
+    zbind/zconf, .DPL priority over co-located .DLL (static imports,
+    export forwarders, and LoadLibrary in both stub-pmx.exe and
+    zrdxdpmi.exe), .DLL fallback, CWD .DPL precedence, and missing-DLL
+    diagnostics; verified 100% pass in hidden DOSBox-X with a private
+    config copy.
+
+[T10] Document .DPL format and single-.EXE dual Win32/DPMI technique
+  - Expanded docs/DPL.MD with a complete description of .DPL files, how a
+    bound PE32 .EXE runs natively on both Win32 and DOS/DPMI, why .DPL
+    avoids Windows .DLL collisions in a shared folder, and two practical
+    build/deployment patterns.
+  - Added the "One .EXE for Win32 and DOS / DPMI (.DPL)" section to
+    README.MD and cross-referenced docs/DPL.MD from docs/WIN32.MD and
+    docs/SDK.MD.
+
+[T11] Implement KERNEL32 wide-file and handle-info exports (win32/)
+  - Added branchless CF=1 guard for INT 21h AH=71h calls in dos21
+    (win32/w32.h) and LFN CL=2 expansion in GetModuleFileNameA
+    (win32/KERNEL32.C).
+  - Implemented CreateFileW (win32/K32FILE.C) and
+    GetFileInformationByHandle (win32/K32FIND.C) and exported both in
+    win32/KERNEL32.LNK; code-reviewed.
+
+[T12] Implement MSVCRT / UCRTBASE wide-filesystem and _chsize exports (win32/)
+  - Implemented _chsize in win32/CRTIO.C (truncate via SetEndOfFile,
+    zero-filled extend via WriteFile).
+  - Added shared calendar helpers in win32/CRTTIME.C and implemented
+    _wchdir, _wgetcwd, _wgetdcwd, _wfullpath, _wmkdir, _wrmdir,
+    _wremove, _wrename, _stat/_wstat (packing-invariant 36-byte 32-bit
+    MSVCRT struct _stat), and _utime/_wutime in win32/CRTWFS.C, exported
+    via win32/CRTCOM.LNK; code-reviewed.
+
+[T13] Rebuild Win32 DLLs into bin/, fix RUN.BAT, and update docs
+  - Rebuilt all win32/*.DLL in hidden DOSBox-X, regenerated
+    win32/KERNELBA.DLL via win32/GENFWD.PY, installed all 8 DLLs into
+    bin/, and cleaned intermediate .OBJ/.ERR files.
+  - Fixed missing -c flag on ZBIND in tests/win32/RUN.BAT line 27, and
+    updated docs/WIN32.MD and docs/zrdxans.txt.
+
+[T14] Write and run automated DOSBox-X tests for wide-filesystem exports
+  - Created tests/win32/TWFS.C, tests/win32/TWFS.LNK, and
+    tests/win32/TESTWFS.PY (and wired TWFS into tests/win32/RUN.BAT),
+    verifying CreateFileW, GetFileInformationByHandle,
+    GetModuleFileNameA/W LFN expansion, _chsize (truncate and zero-fill
+    extend), _wmkdir, _wrmdir, _wchdir, _wgetcwd, _wgetdcwd, _wfullpath,
+    _wremove, _wrename, _wstat (36-byte 32-bit struct _stat), and _wutime
+    under both zrdxdpmi.exe and stub-pmx.exe (.DPL) in hidden DOSBox-X.
+
+[T15] Split MZ/PE32 dual-platform binding in src/binder/zbind.c
+  - Implemented try_bind_pe_split in src/binder/zbind.c to produce a
+    standard combined MZ + PE32 executable: stub MZ header/relocations at
+    offset 0 with e_lfanew pointing directly to "PE\0\0" below 0x1000 and
+    hSize = SizeOfHeaders / 16, PE32 headers within SizeOfHeaders, 16-bit
+    DOS stub body between SizeOfHeaders and FirstSection.PointerToRawData,
+    shifted raw section/COFF-symbol/debug file pointers, and the 14-byte
+    "ZRDX" trailer at EOF.
+  - Preserved idempotent zbind -r re-binding, -pe/-pmx stub switching,
+    in-place upgrade of legacy two-hop (MZ -> MZ -> PE) bound files, and
+    concatenation fallback for malformed diagnostic PE fixtures.
+  - Rebuilt and installed 16-bit bin/zbind.exe and 32-bit bin/zbind32w.exe
+    (verified byte-for-byte identical bound output).
+
+[T16] Update PE binder tests and add native Win32 + DOSBox-X execution tests
+  - Updated tests/CHECK.PY and tests/dpl/TESTDPL.PY for single-hop split
+    MZ/PE32 bound executables.
+  - Verified native Windows 11 execution, objdump -h -p inspection, UPX
+    (-9 --strip-relocs=0) + zbind + zconf /B0 pipeline, idempotent re-bind,
+    stub switching, legacy two-hop upgrade, and hidden DOSBox-X execution
+    on the exact same .EXE (TESTDPL.PY, ZRDXCONF.PY, TESTWFS.PY, and all
+    CHECK.PY PE/PMX/UNB/UNH/MZ/binder regression suites passed).
+
+[T17] Document split MZ/PE32 layout and MinGW/MSYS usage notes
+  - Updated docs/DPL.MD with the split MZ/PE32 layout diagram and Windows /
+    DOS execution mechanics.
+  - Added neutral host-tooling notes in docs/WIN32.MD and docs/zrdxans.txt
+    covering 32-bit w64devkit GCC SSE2 flags (-march=i586 / -mno-sse
+    -mno-sse2, -D__USE_MINGW_ANSI_STDIO=0) and MSYS / Git Bash path
+    conversion (MSYS_NO_PATHCONV=1 for /B0).
+
+[T18] Switch PE DLL lookup priority from .DPL to .ZLL in src/peimp.asm
+  - Updated PELoadDll in src/peimp.asm (.cpzll, '.ZLL') so both
+    stub-pmx.exe and zrdxdpmi.exe search .ZLL first and fall back to .DLL
+    (or the original requested extension), and updated src/makefile.
+  - Rebuilt and installed bin/stub-pmx.exe, bin/zrdxdpmi.exe, and all
+    tools into bin/.
+
+[T19] Update documentation and README.MD from .DPL to .ZLL
+  - Replaced docs/DPL.MD with docs/ZLL.MD (ZRDX Link Library) and updated
+    all library-extension references and links in README.MD,
+    docs/BUILD.MD, docs/SDK.MD, docs/WIN32.MD, and docs/zrdxans.txt.
+
+[T20] Update and run .ZLL -> .DLL and wide-FS test suites
+  - Replaced tests/dpl/TESTDPL.PY with tests/zll/TESTZLL.PY and updated
+    tests/win32/TESTWFS.PY to deploy *.ZLL libraries.
+  - Verified TESTZLL.PY (zll OK), TESTWFS.PY (wfs OK), and ZRDXCONF.PY
+    (zconf OK) on Windows 11 and in hidden DOSBox-X.
+
+[T21] Fix CPU exception stack overlap in stub-pmx and quote GetCommandLine path
+  - Fixed excom in win32/K32EXA.ASM so DPMI hosts that place the 32-byte
+    exception frame directly on the faulting client stack (stub-pmx.exe,
+    where ss == [ebp + 64] and esp < [ebp + 60]) allocate CONTEXT and
+    EXCEPTION_RECORD below current esp rather than overwriting the active
+    handler frame, while preserving original ds/es and true faulting ESP in
+    ctx->Esp.
+  - Updated buildcmd in win32/KERNEL32.C (and enlarged cmdA/cmdW to 400) to
+    wrap mpath in double quotes whenever it contains a space or tab.
+  - Rebuilt all win32/*.DLL in hidden DOSBox-X and installed into bin/*.DLL.
+
+[T22] Handle stale COFF symbol pointer and prevent silent fallback in zbind
+  - Updated try_bind_pe_split in src/binder/zbind.c to zero out-of-range
+    COFF PointerToSymbolTable and NumberOfSymbols (such as UPX-packed GCC
+    executables linked with -Wl,-S) and to fail with an explicit error and
+    exit code 1 rather than silently falling back to a two-hop MZ->MZ->PE
+    layout for any valid Win32 PE32 executable.
+  - Rebuilt and installed 16-bit bin/zbind.exe and 32-bit bin/zbind32w.exe.
+
+[T23] Report symbol or ordinal name in "unresolved PE import" loader error
+  - Expanded the PEBind client-stack error buffer in src/peldr.asm from 48
+    to 120 bytes, preserved edx in PEProc2, and formatted
+    "MODULE.DLL!symbol" or "MODULE.DLL!#ordinal" at PEBindRec (.lerr) in
+    src/peimp.asm (with EText sized to 11184 + FLX in src/segdefs.asm).
+  - Rebuilt and installed bin/stub-pmx.exe (18,995 bytes packed, aligned to
+    PMXSZ = 19,456) and bin/zrdxdpmi.exe.
+
+[T24] Add regression tests for Z1-Z4 and host notes in docs/WIN32.MD
+  - Extended tests/zll/TESTZLL.PY with automated coverage for Z1 (CPU
+    divide-by-zero in a stub-pmx-bound PE: default message, custom
+    SetUnhandledExceptionFilter, exit code 148, and .ZLL DLL_PROCESS_DETACH),
+    Z2 (clearing stale COFF PointerToSymbolTable + hard failure when a valid
+    PE32 cannot fit a split header), Z3 (GetCommandLineA/W and __getmainargs
+    from a directory with spaces), and Z4 ("MODULE.DLL!MissingSym" and
+    "MODULE.DLL!#77" under both stub-pmx.exe and zrdxdpmi.exe).
+  - Added neutral host-tooling notes to docs/WIN32.MD on DOSBox-X
+    dynamic-core FCOMI/FUCOMI evaluation and QueryPerformanceCounter
+    BIOS-tick granularity.
+  - Verified TESTZLL.PY (zll OK), TESTWFS.PY (wfs OK), ZRDXCONF.PY (zconf
+    OK), and an end-to-end 32-bit MinGW GCC + UPX probe on Windows 11 and
+    hidden DOSBox-X.
+
+[T25] Implement 7 KERNEL32 exports and regenerate KERNELBA.DLL forwarders
+  - Implemented FileTimeToLocalFileTime and FileTimeToDosDateTime (2-second
+    FAT ceiling, 1980-2107 validation) in win32/K32TIME.C.
+  - Implemented FindFirstFileW and FindNextFileW (592-byte WIN32_FIND_DATAW)
+    in win32/K32FIND.C.
+  - Implemented GetFileAttributesW, SetFileAttributesW, and
+    GetDiskFreeSpaceExA (FAT32 INT 21h 7303h via DPMI 0100h/0300h with
+    INT 21h 36h fallback and 16-bit limb 64-bit multiplication) in
+    win32/K32FS.C.
+  - Exported all 7 symbols in win32/KERNEL32.LNK and regenerated
+    win32/KERNELBA.DLL via win32/GENFWD.PY.
+
+[T26] Implement _wgetenv, system, and _wsystem in MSVCRT.DLL / UCRTBASE.DLL
+  - Implemented _wgetenv (cached in envcache and freed in crt_lib_free) in
+    win32/CRTLIB.C.
+  - Upgraded system in win32/CRTLIB.C to execute "%COMSPEC% /C <cmd>" via
+    DPMI 0100h/0300h (INT 21h 4B00h + 4Dh) with inherited Win32 environment
+    block and stream flushing, and implemented _wsystem on top of system.
+  - Exported _wgetenv and _wsystem in win32/CRTCOM.LNK.
+
+[T27] Rebuild win32/*.DLL into bin/, add tests, and update docs
+  - Rebuilt all win32/*.DLL in hidden DOSBox-X and installed all 8 DLLs
+    (including KERNELBA.DLL) into bin/*.DLL.
+  - Extended tests/win32/TWFS.C, tests/win32/TWFS.LNK, and
+    tests/win32/TESTWFS.PY to verify all 9 new exports under both
+    zrdxdpmi.exe and stub-pmx.exe (.ZLL), and verified a 32-bit MinGW GCC
+    build on Windows 11 and hidden DOSBox-X.
+  - Documented the new exports neutrally in docs/WIN32.MD and
+    docs/zrdxans.txt.
+
+[T28] Clear Z5 from external bug report and move tasks to docs/HISTORY.TXT
+  - Removed fixed Z5 from the external bug report after TESTWFS.PY (wfs OK),
+    TESTZLL.PY (zll OK), and MinGW GCC verification passed.
+
+[T29] Implement monotonic PIT-backed QueryPerformanceCounter and 1-ms GetTickCount
+  - Updated win32/K32TIME.C to combine BIOS Data Area ticks (0040:006Ch with
+    midnight wrap detection) and atomic 8254 Read-Back (port 43h, 0xC2) on
+    PIT channel 0 (supporting both Mode 3 square wave and Mode 2 rate
+    generator) into a strictly monotonic 1,193,182 Hz 64-bit counter with
+    rollover skew reconciliation, and derived 1-ms GetTickCount (and Sleep)
+    steps via 16-bit limb division (u_div32) without CRT helpers.
+  - Rebuilt all win32/*.DLL in hidden DOSBox-X and installed into bin/*.DLL.
+
+[T30] Add timer resolution/monotonicity tests, update docs, and clear Z6
+  - Extended tests/win32/TWFS.C and tests/win32/TWFS.LNK (timer_tests) to
+    verify sub-tick QueryPerformanceCounter (< 65,536 counts) and 1-ms
+    GetTickCount (< 20 ms) increments and strict monotonicity across 3+ BIOS
+    tick rollovers under both zrdxdpmi.exe and stub-pmx.exe (.ZLL).
+  - Updated docs/WIN32.MD, verified TESTWFS.PY (wfs OK) and a 32-bit MinGW
+    GCC build on Windows 11 and hidden DOSBox-X, and removed fixed Z6 from
+    the external bug report.
+
+[T31] Create docs/README.MD index and update root README.MD and history.txt
+  - Created docs/README.MD indexing all project guides, release/task logs,
+    and third-party DPMI/VCPI specifications in docs/.
+  - Fixed all broken documentation links and updated root README.MD for
+    single-hop split MZ+PE32 dual Win32/DOS binding, imports by name and
+    16-bit ordinal, MODULE.DLL!symbol import diagnostics, 19,456-byte
+    stub-pmx.exe, src/build.bat (src/mkwin.py), all 8 clean-room Win32 DLLs
+    and export counts, PIT-backed timers, and new test suites.
+  - Completed the "After 0.53OSE" section in root history.txt covering
+    post-0.53OSE work (T01-T30).
+
+[T32] Consolidate technical notes into docs/ZLL.MD and remove temporary Q&A draft
+  - Merged neutral technical reference material from docs/zrdxans.txt into
+    docs/ZLL.MD: MinGW-w64 GCC + UPX (--strip-relocs=0) dual-platform .EXE
+    and .ZLL recipes, zbind clearing of stale out-of-range COFF
+    PointerToSymbolTable fields and refusal of silent two-hop fallback,
+    direct IOPL=3 port/DPMI INT 31h/IRQ rules for .ZLL modules, and
+    protected-mode translated INT 10h/21h/33h summary.
+  - Removed the temporary conversational Q&A file docs/zrdxans.txt.
+
+[T33] Rewrite docs/WIN32.MD as a clean reference and update docs/SDK.MD
+  - Rewrote docs/WIN32.MD into a structured 14-section reference covering
+    the inline clean-room policy, all 8 Win32 DLLs and exact export counts,
+    GetModuleFileNameA LFN expansion, GetCommandLineA/W path quoting,
+    stub-pmx client-stack CPU exception SEH unwinding (win32/K32EXA.ASM),
+    wide-path LFN filesystem/time/volume APIs, %COMSPEC% /C system/_wsystem,
+    monotonic 1,193,182 Hz 8254 PIT Read-Back QueryPerformanceCounter +
+    1-ms GetTickCount/Sleep, and host-tooling notes (including DOSBox-X
+    dynamic_x86 FCOMI/FUCOMI behavior).
+  - Updated docs/SDK.MD to document all vendor functions 0-9 and error
+    codes 1-14 matching src/pereg.asm, src/peexp.asm, and sdk/ZRDXAPI.H.
+
+[T34] Update docs/BUILD.MD and docs/D09ABI.MD and add tests/build/DOCCHECK.PY
+  - Removed broken links to deleted archival files in docs/BUILD.MD and
+    docs/D09ABI.MD, documented all 8 Win32 DLLs (including win32/GENFWD.PY
+    for KERNELBA.DLL) and the standalone test runners (TESTZLL.PY,
+    TESTWFS.PY, ZRDXCONF.PY, DOCCHECK.PY).
+  - Added tests/build/DOCCHECK.PY checking relative Markdown links, absence
+    of deleted-doc references, client neutrality, release-number hygiene,
+    7-bit ASCII cleanliness in docs/* and history.txt, installed stub sizes,
+    and Win32 DLL export counts against win32/*.LNK.
+
+[T35] Implement 32-bit NASM win32/MEMSTR.ASM and enable -ox in win32/BUILD.BAT
+  - Created win32/MEMSTR.ASM with dword-aligned 32-bit NASM implementations
+    of memcpy/crt_copy/w32_copy (rep movsd + rep movsb), overlapping memmove
+    (backward std..cld), memset/w32_zero (imul 01010101h + rep stosd/stosb),
+    memcmp, memchr, strlen, strcpy, strncpy, strcat, strcmp, strncmp, strchr,
+    strrchr, wcslen, wcscpy, wcschr, RtlMoveMemory/RtlFillMemory/RtlZeroMemory,
+    and lstrlenA/W, lstrcpyA/W, lstrcatA, lstrcmpA.
+  - Removed byte-by-byte C loops in win32/CRTMEM.C, win32/CRTSTR.C,
+    win32/CRTWCS.C (also fixing _ltow/_itow NULL guard and long truncation),
+    win32/K32TXT.C, win32/KERNEL32.C, and win32/NTDLL.C.
+  - Enabled Open Watcom -ox optimization in win32/BUILD.BAT and linked
+    MEMSTR.OBJ into KERNEL32.LNK, CRTCOM.LNK, and NTDLL.LNK.
+
+[T36] Optimize KERNEL32 hot paths (K32TIME, K32FILE, K32HEAP, K32TLS)
+  - Made pit_c2() interrupt-atomic (pushfd/cli..popfd), replaced 64-step
+    software bit-by-bit division in GetTickCount() with #DE-safe 32-bit x86
+    mul/div (qpc_to_ms), and added fast ms == 0 yield in Sleep (K32TIME.C).
+  - Removed 4 KB IOCHUNK splitting and 16-bit EAX masking in K32FILE.C
+    ReadFile/WriteFile so ZRDX's 32-bit ReadWriteFile transfers large blocks,
+    and pre-checked CREATE_NEW existence via GetFileAttributesA.
+  - Upgraded K32HEAP.C to an O(1) doubly-linked free list with two-way
+    physical neighbor coalescing inside the existing 16-byte Block header,
+    and inlined lock xadd/xchg/cmpxchg in K32TLS.C Interlocked* exports.
+
+[T37] Optimize CRT stdio/float formatting and fix UCRT/CRTJMP/CRTM bugs
+  - Exposed crt_stdio_init() for UCRTBASE.__acrt_iob_func (with i < 20 bounds
+    check), added size*count overflow guards and direct >= BUFSIZ binary
+    _read/_write bypass in fread/fwrite (CRTFILE.C, CRTUCRT.C).
+  - Inlined fast FILE buffer put in CRTFMT.C, guarded NULL output buffers in
+    _vsnprintf/_vsnwprintf, and upgraded CRTFLT.C exact_digits to base-10000
+    limb arithmetic (mulsmall10k).
+  - Saved and restored FS:[0] SEH chain head in CRTJMP.ASM _setjmp/_setjmp3/
+    longjmp, and fixed modf(+-inf) and stack-aligned fldcw in CRTM.ASM.
+
+[T38] Fix FNames stack overflow in src/peimp.asm and rsz==0 handling in zbind.c
+  - Enlarged FNames frame space in src/peimp.asm from 64 to 96 bytes so long
+    MODULE.DLL!symbol strings cannot overwrite [ebp + FMark].
+  - Updated try_bind_pe_split in src/binder/zbind.c so virtual-only sections
+    (SizeOfRawData == 0) with dummy non-zero PointerToRawData values neither
+    distort old_raw_base nor trigger fallback; rebuilt all 9 tools/stubs in
+    bin/ via src/mkwin.py.
+
+[T39] Fix NULL/IVT write guards, No-LFN DTA restore, and *W codepage conversions
+  - Saved/restored DOS DTA via safe_dta around classic 4Eh/4Fh calls in
+    win32/K32FIND.C.
+  - Guarded output pointers against NULL (linear 0000:0000 real-mode IVT)
+    across VirtualQuery (+ >= 2 GB RegionSize fix), GlobalAlloc, GetFileSizeEx,
+    GetCurrentDirectoryA, GetFullPathNameA, GetTempPathA, CriticalSection
+    calls, CommandLineToArgvW/SHGet*FolderPath*, GetUserNameA/W, and
+    SystemFunction036, plus < 0x1000 guard in seh_walk (K32EXC.C).
+  - Used MultiByteToWideChar/WideCharToMultiByte in GetModuleFileNameW,
+    GetCommandLineW, and *W environment functions; rebuilt all 8 Win32 DLLs
+    into bin/.
+
+[T40] Add regression & performance tests, fix MKCHECK.PY, and verify all suites
+  - Added tests/win32/TOPT.C and TOPT.LNK (wired into TESTWFS.PY, RUN.BAT,
+    and CHECK.PY) covering MEMSTR.ASM torture tests, IVT 0000:0000 integrity,
+    100 KB ReadFile/WriteFile, 72 KB fread/fwrite, 2-way heap coalescing,
+    UCRTBASE.__acrt_iob_func, base-10000 float formatting, modf(+-inf),
+    setjmp/longjmp FS:[0] restoration, and DOSBox-X throughput benchmarks.
+  - Extended tests/zll/TESTZLL.PY for virtual-only PE32 sections and >64-byte
+    MODULE.DLL!symbol import diagnostics, isolated locale/share config in
+    tests/CHECK.PY, fixed vendor.asm rules in src/makefile and C/conditional
+    NASM tracking in tests/build/MKCHECK.PY, and verified MKCHECK.PY,
+    DOCCHECK.PY, ZRDXCONF.PY, TESTZLL.PY, TESTWFS.PY, and all 35 Win32 suites.
+
+[T41] Remove unused legacy src/zrxsetup.c (2026-12-09)
+  - Deleted the unreferenced v0.52OSE utility with the obsolete
+    "ZRXC" trailer; src/zconf.c replaces it.
+
+[T42] Vendor a working RLINK.EXE in assets/ (2026-12-09)
+  - C:\TOOLS\RLINK.EXE reported "Entry point start not found." for
+    every DOS NASM 0.98.39 RDOFF2 object; PROBE, UNSUP, CBACK,
+    PHYSMAP and all rlink-linked RDF fixtures were never built.
+  - Added assets/RLINK.EXE (cc86 build, 94224 bytes, rdf and
+    le /zrdx); tests/CHECK.PY config() stages it as
+    R:\TOOLS\RLINK.EXE first in PATH for all runners.
+  - Test tests/build/RLCHK.PY; docs/BUILD.MD and ZRCFG.PY updated.
+  - src/mkwin.py passes -defaultconf to DOSBox-X like CHECK.PY.
+  - Verified: DPMI probes, LECHK.PY and DOCCHECK.PY pass; RDF
+    T06/T24 fail due to an RLINK bug (backlog B03).
+
+[T43] Release 0.54OSE (2026-12-09)
+  - Bumped 0.53OSE -> 0.54OSE in src/realinit.asm, src/zconf.c,
+    src/binder/zbind.c, src/aligner/aligner.c, README.MD,
+    file_id.diz and history.txt; rebuilt bin/ via src/build.bat.
+
+[T44] Fix x87 FPU stack underflow in CRTM.ASM (_sqrt, _tan) and FPU init (2026-12-13)
+  - Audited all x87/MMX instructions across bin/*.DLL and src/*.asm while
+    investigating the external sprintf FPU report: confirmed CRTFMT.C
+    (sprintf/vsprintf/crt_format/do_int/utoa64/emit) and src/*.asm contain
+    zero x87/MMX instructions and leave TW=0xFFFF, SW=0x0000 in DOSBox-X.
+  - Fixed real x87 stack underflow in win32/CRTM.ASM _sqrt on negative/NaN
+    input (removed duplicate nan_edom double fstp st0, handled NaN without
+    EDOM) and guarded _tan fptan C2 overflow with 2*pi fprem1 range reduction.
+  - Updated win32/KERNEL32.C fp_init() and win32/CRTMAIN.C _fpreset() (via
+    crt_fninit in win32/CRT.H) to execute fninit before fldcw 0x27F so PE
+    processes and _fpreset() start from a clean x87 stack/status/tag word.
+  - Rebuilt all 7 Win32 DLLs in hidden DOSBox-X and installed into bin/.
+
+[T45] Add x87 FPU cleanliness regression tests and verify Win32 suites (2026-12-13)
+  - Extended tests/win32/TOPT.C and tests/win32/TOPT.LNK with fpu_state_tests()
+    checking clean entry FPU state (CW=0x027F, SW=0x0000, TW=0xFFFF),
+    sprintf/_snprintf (%d/-%d/%x/%ld/%u/%o/%I64d/%s/%c/%f), sqrt(-1.0),
+    sqrt(NaN), tan(1e20), and _fpreset() on a dirtied x87 stack.
+  - Verified TOPT (unbound zrdxdpmi and bound stub-pmx/.ZLL), TFMT, TMATH,
+    TCRT, TSCAN, TUCRT, and TSEH pass across DOSBox-X core=auto and core=normal.
+  - Recorded investigation status and fixes in the external bug report.
+
+[T46] Code review, documentation sync, and RESUME.TXT cleanup (2026-12-13)
+  - Completed code review of all changes, moved T44-T46 to docs/HISTORY.TXT,
+    cleared Active Tasks in docs/BACKLOG.TXT, removed docs/RESUME.TXT and its
+    resume link in CLAUDE.md, and verified tests/build/DOCCHECK.PY.

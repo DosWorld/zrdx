@@ -17,6 +17,8 @@ file CRTWCS.OBJ
 file CRTWFMT.OBJ
 file CRTWSCN.OBJ
 file CRTMATH.OBJ
+file CRTWFS.OBJ
+file MEMSTR.OBJ
 option nodefaultlibs
 option start='_CrtMain@12'
 export atexit='_atexit'
@@ -70,6 +72,8 @@ export _read='__read'
 export _write='__write'
 export _access='__access'
 export _unlink='__unlink'
+export _chsize='__chsize'
+export chsize='__chsize'
 export rename='_rename'
 export _mkdir='__mkdir'
 export _rmdir='__rmdir'
@@ -370,3 +374,18 @@ export __wgetmainargs='___wgetmainargs'
 export __p___wargv='___p___wargv'
 export __p___wargc='___p___wargc'
 export _wenviron='__wenviron'
+export _wchdir='__wchdir'
+export _wgetcwd='__wgetcwd'
+export _wgetdcwd='__wgetdcwd'
+export _wfullpath='__wfullpath'
+export _wmkdir='__wmkdir'
+export _wrmdir='__wrmdir'
+export _wremove='__wremove'
+export _wunlink='__wremove'
+export _wrename='__wrename'
+export _wstat='__wstat'
+export _stat='__stat'
+export _wutime='__wutime'
+export _utime='__utime'
+export _wgetenv='__wgetenv'
+export _wsystem='__wsystem'

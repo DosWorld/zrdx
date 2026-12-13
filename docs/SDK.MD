@@ -1,8 +1,8 @@
 # ZRDX PE SDK
 
 Programs that run on stub-pmx.exe (a PE with imports or DLLs,
-chosen by zrdxbind) may load DLLs at run time. A program
-without imports must be bound with `zrdxbind -pmx`. The API is the
+chosen by zbind) may load DLLs at run time. A program
+without imports must be bound with `zbind -pmx`. The API is the
 vendor entry "ZRDX" (INT 2Fh AX=168Ah); sdk/ZRDXAPI.INC wraps it.
 
 ## Use from NASM
@@ -42,20 +42,28 @@ tests/pe/c/HOSTC.C and PLUGC.C.
 
 ## Functions
 
-| Function | Arguments | Result |
-|---|---|---|
-| LoadLibrary | path | handle, 0 on error |
-| GetModuleHandle | name | handle, 0 on error |
-| GetProcAddress | handle, name or ordinal (< 10000h) | address, 0 |
-| FreeLibrary | handle | 0 or an error code (unloads) |
-| GetLastError | - | last error code |
+Vendor calls enter through the far pointer returned by `INT 2Fh AX=168Ah` (`"ZRDX"`) with the function number in `EAX` (or via the wrappers in `sdk/ZRDXAPI.H` and `sdk/ZRDXAPI.INC`). On error, the raw vendor entry sets `CF = 1` and returns an error code in `EAX`.
 
-Names compare without case for modules and with case for
-symbols. Errors: 1 bad function, 2 file not found, 3 bad image,
-4 no memory, 5 module not found, 6 symbol not found, 8 main
-module, 9 name conflict, 10 forwarder (not yet), 11 busy, 12
-unresolved import, 13 DllMain refused, 14 the DPMI host
-lacks a function (it answered 8001h to an allocation).
+| Function | Name | Inputs | Result (`CF = 0`) |
+|---|---|---|---|
+| `0` | `GetVersion` | - | `EAX` = service version (`1`) |
+| `1` | `LoadLibrary` | `DS:EDX` path (tries `.ZLL` before `.DLL`) | `EAX` = module handle (`0` in C/ASM wrapper on error) |
+| `2` | `GetModuleHandle` | `DS:EDX` base name | `EAX` = module handle (`0` in C/ASM wrapper on error) |
+| `3` | `GetProcAddress` | `EBX` handle, `EDX < 10000h` ordinal or `DS:EDX` symbol name (follows forwarders up to 8 hops) | `EAX` = flat symbol address (`0` in C/ASM wrapper on error) |
+| `4` | `FreeLibrary` | `EBX` handle | `EAX = 0` on success, or `CF = 1` and error in `EAX` (unloads unreachable modules) |
+| `5` | `GetLastError` | - | `EAX` = error code of last failed call (`0` initially) |
+| `6` | `ProgramInfo` | `DS:EDX` 128-byte buffer (receives main `.EXE` path) | `EAX` = main `.EXE` image base, `EBX` = main `.EXE` module handle (`zrdx_pinfo` in `sdk/ZRDXAPI.H`) |
+| `7` | `Exit` | `EDX` = exit status code | Detaches all loaded DLLs (`DLL_PROCESS_DETACH`, `lpvReserved = 1`), frees TLS blocks, and terminates via `INT 21h AH=4Ch` (`ZrdxDetach` in `sdk/ZRDXAPI.H` passes `EDX = 0`) |
+| `8` | `SetEntryFS` | `EDX` = selector | Sets the `FS` selector passed to the main PE entry point and `DllMain` calls (used by `KERNEL32.DLL` for the Win32 TEB; `ZrdxSetFS` in `sdk/ZRDXAPI.H`) |
+| `9` | `TlsTable` | - | Allocates (on first call) and returns in `EAX` the flat address of the 1024-entry `FS:[2Ch]` static TLS pointer array (`ZrdxTlsTable` in `sdk/ZRDXAPI.H`) |
+
+Names compare without case for modules and with case for symbols.
+Errors: `1` bad function, `2` file not found, `3` bad image,
+`4` no memory, `5` module not found / bad handle, `6` symbol not found,
+`8` main module, `9` name conflict, `10` forwarder loop (chain > 8 steps)
+or bad TLS directory, `11` loader busy (recursive call inside `DllMain`
+or another load/unload), `12` unresolved import, `13` `DllMain` refused,
+`14` the DPMI host lacks a function (it answered `8001h` to an allocation).
 
 ZrdxInit returns 0 if the service answers INT 2Fh 168Ah
 "ZRDX"; any other value (the INT 2Fh code, 8Ah if no handler)
@@ -71,16 +79,25 @@ another load or unload runs, also when called from DllMain.
 FreeLibrary unloads every module that is no longer reachable
 from the main module or an explicit handle; a DLL must not free
 itself from its own code. Return from the entry point (not
-INT 21h/4Ch) detaches the remaining DLLs. DLL files are
-searched as given, in the directory of the program and in the
-current directory.
+INT 21h/4Ch) detaches the remaining DLLs.
 
-## Vendor functions 6 and 7
+Both `stub-pmx.exe` and `zrdxdpmi.exe` resolve dynamic libraries
+(static imports, export forwarders, and `LoadLibrary`) by trying the
+`.ZLL` extension first (explicit `LoadLibrary` path with `.ZLL`,
+next to the `.exe`, then the current directory) and falling back to
+`.DLL` / the original name when no `.ZLL` file is found; see
+[`docs/ZLL.MD`](ZLL.MD). A `.ZLL` file is an ordinary PE32 DLL (with a `.reloc`
+section so ZRDX can relocate it) that Windows ignores, enabling a
+single bound `.exe` to load a DOS `.ZLL` plugin or backend under ZRDX
+and a Win32 `.DLL` plugin or backend on Windows from the same
+directory.
 
-Function 6 (ProgramInfo) fills DS:EDX (128 bytes) with the path
-of the main program and returns its image base in EAX and its
-module handle in EBX. Function 7 (Exit) takes the exit code in
-EDX, detaches all DLLs like the exit stub and ends the program.
-INT 2Fh 168Ah returns the entry in ES:EDI; ES is the selector of
-the entry, so a program that needs ES = DS afterwards restores
-it (ZRDXAPI.INC and ZRDXAPI.H do).
+## Vendor Entry Calling Convention
+
+`INT 2Fh AX=168Ah` (`DS:ESI` = `"ZRDX"`) returns the 48-bit far entry pointer in `ES:EDI` (`AL = 0` on success). Because `ES` holds the vendor code selector on return, callers that require `ES = DS` afterwards must save and restore `ES` (`sdk/ZRDXAPI.INC` and `sdk/ZRDXAPI.H` handle this automatically).
+
+## Related Documentation
+
+- [`docs/WIN32.MD`](WIN32.MD) -- Clean-room Win32 console DLL layer built over the vendor API.
+- [`docs/ZLL.MD`](ZLL.MD) -- Dual-platform `.ZLL` libraries and `.ZLL` -> `.DLL` loader resolution.
+- [`docs/BUILD.MD`](BUILD.MD) -- Build recipes and test suites.

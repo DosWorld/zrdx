@@ -3,7 +3,8 @@ r"""Host settings shared by the test runners (environment).
 ZRDX_SCRATCH  directory for scratch trees (default /tmp)
 ZRDX_DOSBOX   dosbox-x executable (default: dosbox-x from PATH)
 ZRDX_DOSCONF  dosbox-x configuration used as the private template
-ZRDX_DRIVE_C  DOS tools: BIN\NASM.EXE, RLINK.EXE, UPX.EXE, HX\BIN
+ZRDX_DRIVE_C  DOS tools: BIN\NASM.EXE, UPX.EXE, HX\BIN
+              (RLINK.EXE: vendored in assets/, staged by CHECK.PY)
 ZRDX_DRIVE_D  Open Watcom tree (WATCOM\BINW, WATCOM\H)
 ZRDX_DISK     FreeDOS FAT16 seed image for the QEMU runs
 """

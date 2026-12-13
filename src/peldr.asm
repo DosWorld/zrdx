@@ -295,7 +295,7 @@ PERegOK:
         mov [ss:OffStackHandle], esi
         add ebx, edx
 %ifdef PEMAX
-        sub ebx, 48                     ;PEBind error text buffer
+        sub ebx, 120                    ;PEBind error text buffer
 %endif
         lea eax, [ebx - 16]
 %ifdef PEMAX

@@ -9,6 +9,7 @@ from pathlib import Path
 import re
 import runpy
 import shutil
+import struct
 import subprocess
 import sys
 import tempfile
@@ -21,15 +22,15 @@ WIN32_CASES = ("T1", "W", "TAPI", "WB", "TPROC", "TTEB",
                "TNTD", "TADV", "TSHL", "TMFN", "TMFB", "TAMS",
                "TSEHX", "TMEM", "TFS", "TTXT", "TCRT", "TIO",
                "TFILE", "TFMT", "TSCAN", "TLIB", "TMATH",
-               "TWCS", "TUCRT", "TMSX", "TNLF")
-TOOLS = ("zrdxbind.com", "zrdxconf.exe", "stub-le.exe",
-         "stub-pe.exe", "stub-pmx.exe", "stub-rdf.exe",
+               "TWCS", "TUCRT", "TMSX", "TNLF", "TWFS", "TOPT")
+TOOLS = ("zbind.exe", "zbind32w.exe", "zconf.exe", "zconf32w.exe",
+         "stub-le.exe", "stub-pe.exe", "stub-pmx.exe", "stub-rdf.exe",
          "zrdxdpmi.exe")
 
 
 def write(path, text):
     path.write_bytes(text.replace("\r\n", "\n").replace("\n",
-        "\r\n").encode("ascii"))
+        "\r\n").encode("utf-8"))
 
 
 def command(args, cwd):
@@ -54,10 +55,18 @@ def fingerprint():
 
 def config(work, profile, real_clip, lfn="true", core="auto",
            hdpmi=False):
-    original = CFG["require"]("ZRDX_DOSCONF").read_text()
+    original = CFG["require"]("ZRDX_DOSCONF").read_text(
+        encoding="utf-8", errors="replace")
     write(work / "USER.CON", original)
+    tools = work / "TOOLS"
+    tools.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(ROOT / "assets" / "RLINK.EXE",
+                 tools / "RLINK.EXE")
     base = re.split(r"(?m)^\[autoexec\]\s*$", original)[0]
     values = {"core": core, "lfn": lfn, "cycles": "max",
+              "lastdrive": "z", "share": "false",
+              "language": "", "keyboardlayout": "us",
+              "country": "1,437",
               "xms": "false" if profile == "raw" else "true",
               "ems": "emm386" if profile == "vcpi" else "false",
               "dos clipboard api": "true" if real_clip else
@@ -82,7 +91,7 @@ mount -q R WORKDIR
 set WATCOM=D:\WATCOM
 set INCLUDE=D:\WATCOM\H
 set EDPATH=D:\WATCOM\EDDAT
-set PATH=C:\BIN;D:\WATCOM\BINW;Z:\;Z:\SYSTEM;Z:\BIN
+set PATH=R:\TOOLS;C:\TOOLS;C:\BIN;D:\;D:\WATCOM\BINW;Z:\;Z:\SYSTEM;Z:\BIN;Z:\DOS
 HDPMILINE
 R:
 call AUDIT.BAT
@@ -115,13 +124,23 @@ def dos(work, batch, timeout):
     (work / "STOP.TXT").unlink(missing_ok=True)
     env = dict(os.environ, SDL_VIDEODRIVER="dummy",
                SDL_AUDIODRIVER="dummy")
+    popen_kw = {}
+    if sys.platform == "win32":
+        si = subprocess.STARTUPINFO()
+        si.dwFlags |= subprocess.STARTF_USESHOWWINDOW
+        si.wShowWindow = 0
+        popen_kw["startupinfo"] = si
+        popen_kw["creationflags"] = getattr(subprocess,
+                                            "CREATE_NO_WINDOW", 0)
     with (work / "HOST.LOG").open("w") as log:
-        proc = subprocess.Popen([CFG["dosbox"](), "-conf",
+        proc = subprocess.Popen([CFG["dosbox"](), "-defaultconf",
+                                 "-conf",
                                  str(work / "DOSBOX.CON"),
                                  "-nogui", "-nomenu"],
                                 stdout=log,
                                 stderr=subprocess.STDOUT,
-                                env=env)
+                                env=env,
+                                **popen_kw)
         write(work / "DOSBOX.PID", str(proc.pid) + "\n")
         deadline = time.monotonic() + timeout
         while proc.poll() is None:
@@ -215,13 +234,68 @@ def main():
                 temporary.unlink()
                 # copied headers must not trigger DOS reassembly
                 target.touch()
-        command([nasm, "-O9", "-f", "bin", "binder/bnd.asm",
-                 "-o", "binder/zrdxbind.com"], work / "src")
-        dos(work, r"""@echo off
+        upx = shutil.which("upx")
+        if sys.platform == "win32" and upx:
+            dos(work, r"""@echo off
+cd src
+wmake unpacked > BUILD.LOG
+if errorlevel 1 goto bad
+cd ..\tests\setup
+call ALTEST.BAT
+cd ..\pe\c
+call BUILD.BAT
+cd ..\..\..
+echo OK > STATUS.LOG
+goto end
+:bad
+cd ..
+echo FAILED > STATUS.LOG
+:end
+""", args.timeout)
+            src_dir = work / "src"
+            m = re.search(r"(?m)^PMXSZ\s*=\s*(\d+)",
+                          (src_dir / "makefile").read_text(
+                              encoding="ascii"))
+            pmxsz = int(m.group(1)) if m else 19456
+            upx_flags = ["--8086", "--ultra-brute", "--no-lzma",
+                         "--overlay=strip"]
+            align32 = src_dir / "align32w.exe"
+            for raw, packed, limit, dst in (
+                ("zrdx0.exe", "zrdxu.exe", 14336,
+                 "binder/stub-le.exe"),
+                ("zrdxpe0.exe", "zrdxpu.exe", 14336,
+                 "binder/stub-pe.exe"),
+                ("zrdxpm0.exe", "zrdxpmu.exe", pmxsz,
+                 "binder/stub-pmx.exe"),
+                ("zrdxrdf0.exe", "zrdxru.exe", 14336,
+                 "binder/stub-rdf.exe"),
+            ):
+                p_out = src_dir / packed
+                p_out.unlink(missing_ok=True)
+                command([upx, *upx_flags, "-o", packed, raw], src_dir)
+                command([str(align32), packed, str(limit)], src_dir)
+                shutil.copy2(p_out, src_dir / dst)
+            for tool in ("binder/zbind.exe", "zconf.exe"):
+                tpath = src_dir / tool
+                if b"UPX!" not in tpath.read_bytes():
+                    command([upx, *upx_flags, str(tpath)], src_dir)
+            align32.unlink(missing_ok=True)
+            for src_rel, dst_name in (
+                ("binder/zbind.exe", "zbind.exe"),
+                ("binder/zbind32w.exe", "zbind32w.exe"),
+                ("binder/stub-le.exe", "stub-le.exe"),
+                ("binder/stub-pe.exe", "stub-pe.exe"),
+                ("binder/stub-pmx.exe", "stub-pmx.exe"),
+                ("binder/stub-rdf.exe", "stub-rdf.exe"),
+                ("zconf.exe", "zconf.exe"),
+                ("zconf32w.exe", "zconf32w.exe"),
+                ("zrdxdpmi.exe", "zrdxdpmi.exe"),
+            ):
+                shutil.copy2(src_dir / src_rel, work / "bin" / dst_name)
+        else:
+            dos(work, r"""@echo off
 cd src
 wmake all > BUILD.LOG
-if errorlevel 1 goto bad
-upx -9 --8086 binder\zrdxbind.com >> BUILD.LOG
 if errorlevel 1 goto bad
 wmake install >> BUILD.LOG
 if errorlevel 1 goto bad
@@ -415,7 +489,7 @@ echo FAILED > STATUS.LOG
                           + " expected loader diagnostics "
                             "missing")
     stubs = {n: (work / "bin"
-                 / n).read_bytes()[:4096] for n in (
+                 / n).read_bytes()[0x50:4096] for n in (
                      "stub-pe.exe", "stub-pmx.exe")}
     if stubs["stub-pe.exe"] == stubs["stub-pmx.exe"]:
         errors.append("PE stubs are not distinguishable")
@@ -425,10 +499,14 @@ echo FAILED > STATUS.LOG
         want = "stub-pmx.exe" if pe_gen["wants_pmx"](
             data) else "stub-pe.exe"
         bound = (work / "tests/pe"
-                 / (name + ".P1")).read_bytes()[:4096]
-        if bound != stubs[want]:
+                 / (name + ".P1")).read_bytes()
+        if stubs[want] not in bound:
             errors.append("PE " + name + " bound with the "
                           "wrong stub, want " + want)
+        if name in pe_gen["VALID"]:
+            e_lfanew = struct.unpack_from("<I", bound, 0x3C)[0]
+            if bound[e_lfanew:e_lfanew + 4] != b"PE\0\0":
+                errors.append("PE " + name + " not split-bound")
     mz = work / "tests/mz/RESULT.LOG"
     if mz.exists() and "FAILED" in mz.read_text():
         errors.append("MZ aligner fixtures failed")
@@ -481,6 +559,8 @@ echo FAILED > STATUS.LOG
                       ("TAMS.LOG", "UCRT: ok"),
                       ("TUCRT.LOG", "UCRT: ok"),
                       ("TMSX.LOG", "MSX: ok"),
+                      ("TWFS.LOG", "WFS: ok"),
+                      ("TOPT.LOG", "OPT: ok"),
                       ("TKBN.LOG", "KBS: ok"),
                       ("TNLF.LOG", "NLF: ok"),
                       ("TKBM.LOG", "ZRDX loader error: can't "

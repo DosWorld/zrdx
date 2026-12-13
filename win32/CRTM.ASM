@@ -23,25 +23,17 @@ global __CIlog10, __CIpow, __CIsqrt, __CIfmod
 EDOM equ 33
 ERANGE equ 34
 
-; sets errno and leaves ST0 = NaN
-nan_edom:
-        mov dword [_crt_errno], EDOM
-        fstp st0
-        fldz
-        fldz
-        fdivp st1, st0
-        ret
-
 _sqrt:
         fld qword [esp + 4]
         ftst
         fstsw ax
         sahf
+        jp .done
         jb .neg
         fsqrt
-        ret
+.done:  ret
 .neg:   fstp st0
-        jmp nan_edom
+        jmp nan_edom_nothing
 
 _sin:
         fld qword [esp + 4]
@@ -55,6 +47,20 @@ _cos:
 
 _tan:
         fld qword [esp + 4]
+        fptan
+        fnstsw ax
+        test ah, 4
+        jnz .oob
+        fstp st0
+        ret
+.oob:   fldpi
+        fadd st0, st0
+        fxch
+.red:   fprem1
+        fnstsw ax
+        test ah, 4
+        jnz .red
+        fstp st1
         fptan
         fstp st0
         ret
@@ -263,7 +269,6 @@ WRAP acos, 2
         sub esp, 8
         fnstcw [esp]
         mov ax, [esp]
-        mov [esp + 2], ax
         and ax, 0F3FFh
         or ax, %1
         mov [esp + 4], ax
@@ -274,7 +279,7 @@ _floor:
         fld qword [esp + 4]
         DIRECTED 0400h
         frndint
-        fldcw [esp + 2]
+        fldcw [esp]
         add esp, 8
         ret
 
@@ -282,7 +287,7 @@ _ceil:
         fld qword [esp + 4]
         DIRECTED 0800h
         frndint
-        fldcw [esp + 2]
+        fldcw [esp]
         add esp, 8
         ret
 
@@ -337,13 +342,30 @@ _frexp:
 _modf:
         mov edx, [esp + 12]
         fld qword [esp + 4]
+        mov eax, [esp + 8]
+        and eax, 7FF00000h
+        cmp eax, 7FF00000h
+        je .nonfin
         fld st0
         DIRECTED 0C00h
         frndint
-        fldcw [esp + 2]
+        fldcw [esp]
         add esp, 8
         fst qword [edx]
         fsubp st1, st0
+        ret
+.nonfin:
+        fst qword [edx]
+        mov ecx, [esp + 8]
+        and ecx, 000FFFFFh
+        or ecx, [esp + 4]
+        jnz .ret_self
+        fstp st0
+        fldz
+        test byte [esp + 11], 80h
+        jz .ret_self
+        fchs
+.ret_self:
         ret
 
 ; conversion with truncation, result in EAX (EDX:EAX)

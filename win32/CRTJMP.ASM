@@ -27,6 +27,13 @@ __setjmp:
         mov ecx, 10
 .clr:   mov [edx + 20 + ecx * 4], eax
         loop .clr
+        xor eax, eax
+        mov ax, fs
+        test eax, eax
+        jz .nofs
+        mov eax, [fs:0]
+        mov [edx + 24], eax
+.nofs:  xor eax, eax
         ret
 
 ; void longjmp(jmp_buf env, int value)
@@ -36,7 +43,15 @@ _longjmp:
         test eax, eax
         jnz .go
         inc eax
-.go:    mov ebp, [edx]
+.go:    xor ecx, ecx
+        mov cx, fs
+        test ecx, ecx
+        jz .nofs
+        mov ecx, [edx + 24]
+        test ecx, ecx
+        jz .nofs
+        mov [fs:0], ecx
+.nofs:  mov ebp, [edx]
         mov ebx, [edx + 4]
         mov edi, [edx + 8]
         mov esi, [edx + 12]

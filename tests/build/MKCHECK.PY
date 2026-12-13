@@ -15,16 +15,64 @@ def rules(text):
             yield m.group(1), m.group(2).split()
 
 
-def includes(name, found=None):
+def c_includes(name, found=None):
     found = set() if found is None else found
+    path = (SRC / name.replace("\\", "/")).resolve()
+    if not path.exists():
+        return found
+    for inc in re.findall(r'(?m)^\s*#\s*include\s+"([^"]+)"',
+                          path.read_text()):
+        cand = (path.parent / inc).resolve()
+        if not cand.exists():
+            cand = (SRC / inc).resolve()
+        if cand.exists():
+            rel = cand.relative_to(SRC).as_posix().replace("/", "\\")
+            if rel not in found:
+                found.add(rel)
+                c_includes(rel, found)
+    return found
+
+
+def includes(name, found=None, defs=None):
+    if name.lower().endswith((".c", ".h")):
+        return c_includes(name, found)
+    found = set() if found is None else found
+    defs = set() if defs is None else defs
     path = SRC / name
     if not path.exists():
         return found
-    text = path.read_text()
-    for inc in re.findall(r'(?m)^%include\s+"([^"]+)"', text):
-        if inc not in found:
-            found.add(inc)
-            includes(inc, found)
+    active = [True]
+    for raw in path.read_text().splitlines():
+        line = raw.strip()
+        m_def = re.match(r"^%define\s+(\w+)", line)
+        if m_def and all(active):
+            defs.add(m_def.group(1))
+            continue
+        m_if = re.match(r"^%ifdef\s+(\w+)", line)
+        if m_if:
+            sym = m_if.group(1)
+            active.append(True if sym in ("SWAP", "EDebug") else sym in defs)
+            continue
+        m_ifn = re.match(r"^%ifndef\s+(\w+)", line)
+        if m_ifn:
+            active.append(m_ifn.group(1) not in defs)
+            continue
+        if line.startswith("%else"):
+            if len(active) > 1:
+                active[-1] = not active[-1]
+            continue
+        if line.startswith("%endif"):
+            if len(active) > 1:
+                active.pop()
+            continue
+        if not all(active):
+            continue
+        m_inc = re.match(r'^%include\s+"([^"]+)"', line)
+        if m_inc:
+            inc = m_inc.group(1)
+            if inc not in found:
+                found.add(inc)
+                includes(inc, found, defs)
     return found
 
 

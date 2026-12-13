@@ -38,6 +38,8 @@ extern BOOL WINAPI CloseHandle(HANDLE);
 extern BOOL WINAPI ReadFile(HANDLE, void *, DWORD, DWORD *,
                             void *);
 extern DWORD WINAPI SetFilePointer(HANDLE, long, long *, DWORD);
+extern BOOL WINAPI SetEndOfFile(HANDLE);
+extern BOOL WINAPI GetFileTime(HANDLE, void *, void *, void *);
 extern DWORD WINAPI GetFileType(HANDLE);
 extern BOOL WINAPI FlushFileBuffers(HANDLE);
 extern DWORD WINAPI GetFileAttributesA(const char *);
@@ -47,6 +49,8 @@ extern BOOL WINAPI CreateDirectoryA(const char *, void *);
 extern BOOL WINAPI RemoveDirectoryA(const char *);
 extern BOOL WINAPI SetCurrentDirectoryA(const char *);
 extern DWORD WINAPI GetCurrentDirectoryA(DWORD, char *);
+extern DWORD WINAPI GetFullPathNameA(const char *, DWORD, char *,
+                                     char **);
 extern DWORD WINAPI GetLastError(void);
 extern int WINAPI WideCharToMultiByte(UINT, DWORD, const WORD *,
                                       int,
@@ -102,12 +106,20 @@ extern int __cdecl _isatty(int fd);
 extern int __cdecl _close(int fd);
 extern int __cdecl _open(const char *path, int oflag, int pmode);
 extern int __cdecl _unlink(const char *path);
+extern int __cdecl rename(const char *from, const char *to);
+extern int __cdecl _mkdir(const char *path);
+extern int __cdecl _rmdir(const char *path);
+extern int __cdecl _chdir(const char *path);
+extern char *__cdecl _getcwd(char *buf, int size);
+extern char *__cdecl _fullpath(char *buf, const char *path,
+                               DWORD size);
 extern int __cdecl fflush(FILE * f);
 extern int __cdecl fputc(int c, FILE * f);
 extern int __cdecl ferror(FILE * f);
 extern FILE _iob[];
 extern DWORD WINAPI GetTickCount(void);
 extern void crt_flush_streams(void);
+extern void crt_stdio_init(void);
 /* bit 0: text mode, bit 1: a byte was read ahead */
 extern int crt_fdstate(int fd);
 extern char *crt_narrow_fmt(const WORD *);
@@ -145,11 +157,16 @@ extern void crt_io_free(void);
 extern void crt_ctype_init(void);
 extern void crt_lib_free(void);
 extern void crt_clock_start(void);
+extern long crt_time_from_sys(const void *st);
+extern void crt_sys_from_time(long t, void *st);
 
 /* crtmain.c */
 extern void crt_exit(int code);
 extern void crt_write_err(const char *text);
 extern int crt_atterm(PVFV fn);
+
+extern void crt_fninit(void);
+#pragma aux crt_fninit = "fninit";
 
 /* x87 control word, 16 bits */
 extern unsigned crt_getcw(void);

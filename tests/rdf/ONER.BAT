@@ -1,7 +1,7 @@
 @echo off
-%ZB%\zrdxbind -y %1.rdo %1R.exe
+%ZB%\zbind -y %1.rdo %1R.exe
 if errorlevel 1 goto err
-%ZB%\zrdxconf /B0 %1R.exe
+%ZB%\zconf /B0 %1R.exe
 if errorlevel 1 goto err
 goto end
 :err

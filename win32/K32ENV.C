@@ -13,6 +13,11 @@
 
 extern void *WINAPI VirtualAlloc(void *, DWORD, DWORD, DWORD);
 extern BOOL WINAPI VirtualFree(void *, DWORD, DWORD);
+extern int WINAPI MultiByteToWideChar(UINT, DWORD, const char *,
+                                      int, WORD *, int);
+extern int WINAPI WideCharToMultiByte(UINT, DWORD, const WORD *,
+                                      int, char *, int,
+                                      const char *, BOOL *);
 
 static char *eblk;
 static DWORD ehandle;
@@ -104,7 +109,7 @@ DWORD WINAPI GetEnvironmentVariableA(const char *name, char *buf,
     DWORD n;
     W32T("GetEnvironmentVariableA");
 
-    if (name == NULL || !einit()) {
+    if (name == NULL || (size > 0 && buf == NULL) || !einit()) {
         w32_seterr(ERROR_INVALID_PARAMETER);
         return 0;
     }
@@ -172,50 +177,61 @@ BOOL WINAPI SetEnvironmentVariableA(const char *name,
     return TRUE;
 }
 
-/* narrow a wide string to the low bytes, n = characters or -1 */
-static BOOL narrow(const WORD *w, char *out, DWORD max)
-{
-    DWORD i;
-
-    for (i = 0; i < max; i++) {
-        out[i] = (char)w[i];
-        if (w[i] == 0)
-            return TRUE;
-    }
-    return FALSE;
-}
-
 DWORD WINAPI GetEnvironmentVariableW(const WORD *name, WORD *buf,
                                      DWORD size)
 {
-    char n[40], v[ENVMAX / 64];
-    DWORD len, i;
+    char n[128], v[ENVMAX / 32], *big = NULL;
+    const char *src;
+    DWORD len, ret = 0;
+    int need, wlen;
     W32T("GetEnvironmentVariableW");
 
-    if (name == NULL || !narrow(name, n, 40)) {
+    if (name == NULL || (size > 0 && buf == NULL) ||
+            !WideCharToMultiByte(0, 0, name, -1, n, sizeof n,
+                                  NULL, NULL)) {
         w32_seterr(ERROR_INVALID_PARAMETER);
         return 0;
     }
     len = GetEnvironmentVariableA(n, v, sizeof v);
-    if (len >= sizeof v)
-        len = sizeof v - 1;
     if (len == 0)
         return 0;
-    if (len >= size)
-        return len + 1;
-    for (i = 0; i <= len; i++)
-        buf[i] = (BYTE)v[i];
-    return len;
+    src = v;
+    if (len >= sizeof v) {
+        big = VirtualAlloc(NULL, len, 0x3000UL, 4);
+        if (big == NULL) {
+            w32_seterr(ERROR_NOT_ENOUGH_MEMORY);
+            return 0;
+        }
+        GetEnvironmentVariableA(n, big, len);
+        src = big;
+    }
+    need = MultiByteToWideChar(0, 0, src, -1, NULL, 0);
+    if (need > 0) {
+        if ((DWORD)need > size) {
+            ret = (DWORD)need;
+        } else {
+            wlen = MultiByteToWideChar(0, 0, src, -1, buf, need);
+            if (wlen > 0)
+                ret = (DWORD)(wlen - 1);
+        }
+    }
+    if (big)
+        VirtualFree(big, 0, 0x8000UL);
+    return ret;
 }
 
 BOOL WINAPI SetEnvironmentVariableW(const WORD *name,
                                     const WORD *value)
 {
-    char n[40], v[ENVMAX / 64];
+    char n[128], v[ENVMAX / 32];
     W32T("SetEnvironmentVariableW");
 
-    if (name == NULL || !narrow(name, n, 40) ||
-            (value && !narrow(value, v, sizeof v))) {
+    if (name == NULL ||
+            !WideCharToMultiByte(0, 0, name, -1, n, sizeof n,
+                                  NULL, NULL) ||
+            (value && !WideCharToMultiByte(0, 0, value, -1, v,
+                                           sizeof v, NULL,
+                                           NULL))) {
         w32_seterr(ERROR_INVALID_PARAMETER);
         return FALSE;
     }
@@ -237,16 +253,36 @@ char *WINAPI GetEnvironmentStringsA(void)
 
 WORD *WINAPI GetEnvironmentStringsW(void)
 {
-    WORD *c;
-    DWORD i;
+    WORD *c, *dst;
+    const char *e;
+    DWORD total = 1;
+    int w;
     W32T("GetEnvironmentStringsW");
 
     if (!einit())
         return NULL;
-    c = VirtualAlloc(NULL, 2 * (elen + 2), 0x3000UL, 4);
-    if (c)
-        for (i = 0; i <= elen; i++)
-            c[i] = (BYTE)eblk[i];
+    for (e = eblk; *e; e += slen(e) + 1) {
+        w = MultiByteToWideChar(0, 0, e, -1, NULL, 0);
+        if (w <= 0)
+            return NULL;
+        total += (DWORD)w;
+    }
+    if (total == 1)
+        total = 2;
+    c = VirtualAlloc(NULL, total * 2, 0x3000UL, 4);
+    if (c == NULL)
+        return NULL;
+    dst = c;
+    for (e = eblk; *e; e += slen(e) + 1) {
+        w = MultiByteToWideChar(0, 0, e, -1, dst,
+                                (int)(total - (DWORD)(dst - c)));
+        if (w <= 0) {
+            VirtualFree(c, 0, 0x8000UL);
+            return NULL;
+        }
+        dst += w;
+    }
+    *dst = 0;
     return c;
 }
 

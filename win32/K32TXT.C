@@ -29,6 +29,12 @@ extern int WINAPI WideCharToMultiByte(UINT, DWORD, const WORD *,
                                       int,
                                       char *, int, const char *,
                                       BOOL *);
+extern int WINAPI lstrlenA(const char *);
+extern int WINAPI lstrlenW(const WORD *);
+extern char *WINAPI lstrcpyA(char *, const char *);
+extern WORD *WINAPI lstrcpyW(WORD *, const WORD *);
+extern char *WINAPI lstrcatA(char *, const char *);
+extern int WINAPI lstrcmpA(const char *, const char *);
 
 DWORD w32_upper(DWORD c)
 {
@@ -310,44 +316,6 @@ int WINAPI CompareStringA(DWORD locale, DWORD flags,
                 nb == -1 ? cb - 1 : cb);
 }
 
-int WINAPI lstrlenA(const char *s)
-{
-    int n = 0;
-
-    if (s == NULL)
-        return 0;
-    while (s[n])
-        n++;
-    return n;
-}
-
-int WINAPI lstrlenW(const WORD *s)
-{
-    int n = 0;
-
-    if (s == NULL)
-        return 0;
-    while (s[n])
-        n++;
-    return n;
-}
-
-char *WINAPI lstrcpyA(char *d, const char *s)
-{
-    w32_copy(d, s, (DWORD)lstrlenA(s) + 1);
-    return d;
-}
-
-WORD *WINAPI lstrcpyW(WORD *d, const WORD *s)
-{
-    int i = 0;
-
-    do
-        d[i] = s[i];
-    while (s[i++]);
-    return d;
-}
-
 char *WINAPI lstrcpynA(char *d, const char *s, int max)
 {
     int i;
@@ -358,22 +326,6 @@ char *WINAPI lstrcpynA(char *d, const char *s, int max)
         d[i] = s[i];
     d[i] = 0;
     return d;
-}
-
-char *WINAPI lstrcatA(char *d, const char *s)
-{
-    lstrcpyA(d + lstrlenA(d), s);
-    return d;
-}
-
-int WINAPI lstrcmpA(const char *a, const char *b)
-{
-    while (*a && *a == *b) {
-        a++;
-        b++;
-    }
-    return (BYTE) * a < (BYTE) * b ? -1
-           : (BYTE) * a > (BYTE) * b;
 }
 
 int WINAPI lstrcmpiA(const char *a, const char *b)

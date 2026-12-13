@@ -14,8 +14,8 @@
 
 [![License: CC0](https://img.shields.io/badge/license-CC0%201.0-brightgreen?style=for-the-badge)](LICENSE)
 [![Platform](https://img.shields.io/badge/platform-MS--DOS-blue?style=for-the-badge&logo=windowsterminal&logoColor=white)](#-quick-start)
-[![Release](https://img.shields.io/badge/release-0.53OSE-orange?style=for-the-badge)](docs/HISTORY.MD)
-[![DPMI](https://img.shields.io/badge/DPMI-0.9%20%E2%80%94%2049%2F49-red?style=for-the-badge)](docs/D09COV.MD)
+[![Release](https://img.shields.io/badge/release-0.54OSE-orange?style=for-the-badge)](history.txt)
+[![DPMI](https://img.shields.io/badge/DPMI-0.9%20%E2%80%94%2049%2F49-red?style=for-the-badge)](docs/D09ABI.MD)
 [![Assembler](https://img.shields.io/badge/core-NASM%20assembly-purple?style=for-the-badge)](#-building-from-source)
 
 **⚡ stub 14 KB ⚡ DPMI 0.9: 49 of 49 ⚡ VCPI / XMS / RAW ⚡ up to 4 GB ⚡ LE · PE + DLL · RDOFF2 ⚡ Win32 console layer ⚡**
@@ -44,12 +44,12 @@ with Open Watcom (`-bt=nt`) runs in plain DOS.
 | 🎯 **Targets** | programs built for **DOS4G/W**, **PMODE/W**, **DOS32A**, **WDOSX** with Watcom C/C++, TMT Pascal, LadSoft C, … |
 | 📦 **Formats** | **LE** (DOS4G/W style), **PE32** EXE and DLL (imports, forwarders, `LoadLibrary`, TLS, SEH, relocations), **RDOFF2** (`.rdf`, NASM + RLINK) |
 | 🧠 **Memory** | all physical memory (up to **4 GB**); in a test with 3000 MB RAM one `malloc` returned a 2995 MB block (DOS/4GW: 62 MB) |
-| 🔌 **DPMI** | **DPMI 0.9, all 49 specified INT 31h functions** — 42 full, 6 paging no-ops (memory is nonpageable), vendor lookup 0A00h (only the `ZRDX` PE service of `stub-pmx.exe`). [Coverage report](docs/D09COV.MD) |
+| 🔌 **DPMI** | **DPMI 0.9, all 49 specified INT 31h functions** — 42 full, 6 paging no-ops (memory is nonpageable), vendor lookup 0A00h (only the `ZRDX` PE service of `stub-pmx.exe`). [Native DPMI 0.9 ABI](docs/D09ABI.MD) |
 | 🖥️ **Hosts** | runs under **DPMI**, **VCPI**, **XMS** and **RAW**; it picks what is available |
 | 🔁 **DOS calls** | translates everything PMODE/W translates (except identification) and almost all of DOS4G/W |
 | 📁 **Long names** | **LFN API** (int 21h, AX=71xxh) with buffer translation |
 | 📋 **Clipboard** | **Windows clipboard API** (int 2Fh, AX=17xxh), text and bitmaps translated both ways |
-| 📏 **Size** | every packed stub is **14 336 bytes**; `stub-pmx.exe` (PE with imports or DLLs) is **18 944 bytes** |
+| 📏 **Size** | every packed stub is **14 336 bytes**; `stub-pmx.exe` (PE with imports or DLLs) is **19 456 bytes** |
 | 🪟 **Win32** | console layer: `KERNEL32`, `KERNELBASE`, `USER32`, `NTDLL`, `ADVAPI32`, `SHELL32`, `MSVCRT`, `UCRTBASE` (also the `api-ms-win-crt-*` names). See [`docs/WIN32.MD`](docs/WIN32.MD) |
 | 🛠️ **Tools** | built with **NASM + Open Watcom + UPX** — no proprietary compilers |
 
@@ -63,17 +63,19 @@ Everything you need is in [`bin/`](bin):
 
 | File | What it is |
 |---|---|
-| `zrdxbind.com` | binds a ZRDX stub to your program (a 2 KB `.COM`) |
+| `zbind.exe` | binds a ZRDX stub to your program (16-bit DOS real mode) |
+| `zbind32w.exe` | binds a ZRDX stub to your program (32-bit Win32 console) |
 | `stub-le.exe` | the stub for **LE** programs (DOS4G/W style) |
 | `stub-pe.exe` | the stub for **PE** programs without imports |
-| `stub-pmx.exe` | the stub for **PE** programs with imports or DLLs (chosen by `zrdxbind`, or forced with `-pmx`) |
+| `stub-pmx.exe` | the stub for **PE** programs with imports or DLLs (chosen by `zbind`, or forced with `-pmx`); tries `.ZLL` first and falls back to `.DLL` (see [`docs/ZLL.MD`](docs/ZLL.MD)) |
 | `stub-rdf.exe` | the stub for **RDOFF2** (`.rdf`) programs |
-| `zrdxconf.exe` | changes the settings of a bound program |
-| `zrdxdpmi.exe` | standalone **DPMI 0.9 host** (RAW / XMS / VCPI) with the PE loader: `zrdxdpmi PROGRAM.COM`, `zrdxdpmi PROGRAM.EXE` (PE + DLLs) |
-| `*.DLL` | the Win32 layer (8 DLLs, see below); keep them next to the program or in the current directory. `KERNELBA.DLL` is the DLL `KERNELBASE.DLL`: DOS finds it under the 8.3 name, LFN is not needed |
+| `zconf.exe` | changes the settings of a bound program (16-bit DOS real mode) |
+| `zconf32w.exe` | changes the settings of a bound program (32-bit Win32 console) |
+| `zrdxdpmi.exe` | standalone **DPMI 0.9 host** (RAW / XMS / VCPI) with the PE loader: `zrdxdpmi PROGRAM.COM`, `zrdxdpmi PROGRAM.EXE` (PE + `.ZLL` / `.DLL`) |
+| `*.DLL` | the Win32 layer (8 DLLs, see below); put the ones your program uses next to the `.exe` or in the current directory (or name DOS builds `*.ZLL` alongside Win32 `*.DLL`; see [`docs/ZLL.MD`](docs/ZLL.MD)). `KERNELBA.DLL` is the DLL `KERNELBASE.DLL`: DOS finds it under the 8.3 name, LFN is not needed |
 
-> ⚠️ `zrdxbind.com` takes the stubs **only from its own directory** (found via the DOS
-> environment block, DOS 3.0+) — keep `zrdxbind.com` and the `stub-*.exe` files together.
+> ⚠️ `zbind.exe` and `zbind32w.exe` take the stubs **only from their own directory**
+> — keep `zbind.exe` / `zbind32w.exe` and the `stub-*.exe` files together.
 > The stub is chosen by the format of the input file; you do not pick it.
 
 ```bat
@@ -81,14 +83,14 @@ Everything you need is in [`bin/`](bin):
 wcl386 -l=dos4g -bt=dos hello.c
 
 :: 2. bind ZRDX to it
-zrdxbind -c hello.exe hellz.exe
+zbind -c hello.exe hellz.exe
 
 :: 3. run it - no DOS4GW.EXE needed
 hellz.exe
 ```
 
 ```
-Zurenava DOS extender, version 0.53OSE. Copyright(C) 1998-1999, Sergey Belyakov
+Zurenava DOS extender, version 0.54OSE. Copyright(C) 1998-1999, Sergey Belyakov
 Copyright(C) 2026, Viacheslav Komenda
 hello from 32-bit
 ```
@@ -103,21 +105,21 @@ The first client fixes the bitness of the VM — do not mix 16-bit and 32-bit cl
 
 ---
 
-## 🔗 Binding: `zrdxbind`
+## 🔗 Binding: `zbind` (`zbind.exe` / `zbind32w.exe`)
 
-The stub is **bound to the start of the executable**. `zrdxbind` looks at the
+The stub is **bound to the start of the executable**. `zbind` looks at the
 input file and picks the stub: `LE` → `stub-le.exe`, `PE` → `stub-pe.exe`,
 `PE` with imports or a DLL → `stub-pmx.exe`, `RDOFF2` → `stub-rdf.exe`. To put it on an already linked program use `-r` or `-c`.
 For a PE the stub can be forced with `-pe` or `-pmx`:
 
 | Command | What it does |
 |---|---|
-| `zrdxbind -r prog.exe` | **r**eplaces the old stub with ZRDX and makes a backup copy |
-| `zrdxbind -r -n prog.exe` | the same, **n**o backup copy |
-| `zrdxbind -c prog.exe out.exe` | **c**opies the program to a new file and binds ZRDX to it; the original stays untouched |
-| `zrdxbind -w zrdx.exe` | **w**rites the **LE** stub itself to a file (a copy of `stub-le.exe`) |
-| `zrdxbind -c -pmx host.exe hostz.exe` | binds `stub-pmx.exe` to a PE **without imports** that loads DLLs at run time (`LoadLibrary`, see [`docs/SDK.MD`](docs/SDK.MD)) |
-| `zrdxbind -c -pe prog.exe progz.exe` | binds `stub-pe.exe` (the default for a plain PE) |
+| `zbind -r prog.exe` | **r**eplaces the old stub with ZRDX and makes a backup copy |
+| `zbind -r -n prog.exe` | the same, **n**o backup copy |
+| `zbind -c prog.exe out.exe` | **c**opies the program to a new file and binds ZRDX to it; the original stays untouched |
+| `zbind -w zrdx.exe` | **w**rites the **LE** stub itself to a file (a copy of `stub-le.exe`) |
+| `zbind -c -pmx host.exe hostz.exe` | binds `stub-pmx.exe` to a PE **without imports** that loads DLLs at run time (`LoadLibrary`, see [`docs/SDK.MD`](docs/SDK.MD)) |
+| `zbind -c -pe prog.exe progz.exe` | binds `stub-pe.exe` (the default for a plain PE) |
 | `-y` | assume **y**es: never ask before an overwrite |
 
 A wrong switch is an error (exit code 1, nothing is written):
@@ -125,8 +127,8 @@ A wrong switch is an error (exit code 1, nothing is written):
 imports or a DLL, both switches together, or a switch with `-w`.
 
 ```bat
-zrdxbind -r -n doom.exe              :: bind to doom.exe, no backup
-zrdxbind -c doom.exe doomz.exe       :: doomz.exe = doom.exe + ZRDX
+zbind -r -n doom.exe              :: bind to doom.exe, no backup
+zbind -c doom.exe doomz.exe       :: doomz.exe = doom.exe + ZRDX
 ```
 
 ### 📚 The formats
@@ -134,19 +136,21 @@ zrdxbind -c doom.exe doomz.exe       :: doomz.exe = doom.exe + ZRDX
 | Format | What the loader does | Limits |
 |---|---|---|
 | **LE** | loads objects, applies fixups, creates selectors (16/32-bit, flat) | as in DOS4G/W |
-| **PE** | allocates the image at any free address, loads sections, applies **base relocations** when the address differs from `ImageBase`, resolves imports by name (also forwarders and `api-ms-win-crt-*`), runs `DllMain` and TLS callbacks, gives flat 4 GB code/data selectors, starts at the entry point | PE32/i386 only, up to 32 sections; **no delay imports**, no threads; a `.reloc` directory is required unless the image lands on its `ImageBase`; stack = `SizeOfStackReserve` (64 KB … 4 MB) |
+| **PE** | allocates the image at any free address, loads sections, applies **base relocations** when the address differs from `ImageBase`, resolves imports **by name and by 16-bit ordinal** (also export forwarders and `api-ms-win-crt-*`), runs `DllMain`, `.tls` static TLS + callbacks, and SEH handlers, gives flat 4 GB code/data selectors, starts at the entry point | PE32/i386 only, up to 32 sections; **no delay imports**, no threads; a `.reloc` directory is required unless the image lands on its `ImageBase`; stack = `SizeOfStackReserve` (64 KB … 4 MB) |
 | **RDOFF2** | loads `code`/`data`/`bss`, applies relocations, starts at the exported symbol `start` (or at the code start); a return stub is on the stack, so `RET` ends the program | single module: no `import`, `library`, `segrelo`, `farimport`; `EAX`/`EBX` = linear address of the code, `EDX` = linear address of the PSP |
+
+For standard Win32 PE32 `.EXE` files, `zbind` / `zbind32w` writes a **single-hop split `MZ` + `PE32` layout**: `e_lfanew` points directly to `"PE\0\0"` inside the first 4 KB (`SizeOfHeaders`), while the DOS extender stub body sits between the PE headers and the first section (`FirstSection.PointerToRawData`). A single bound `.EXE` — including images packed with `upx -9 --strip-relocs=0` — therefore runs natively on both Windows (Win32/WOW64) and DOS/DPMI. Stale out-of-range COFF `PointerToSymbolTable` fields left by UPX are cleared automatically, and `zbind` refuses silent fallback to a DOS-only two-hop layout for valid PE32 executables.
 
 ```bat
 nasm -f rdf hello.asm -o hello.o        :: 32-bit code, global start
 rlink rdf /o=hello.rdf hello.o          :: see the RTools project
-zrdxbind -c hello.rdf hello.exe          :: stub-rdf.exe is used
+zbind -c hello.rdf hello.exe            :: stub-rdf.exe is used
 ```
 
 Want ZRDX bound at **link time**? Extract the stub and give it to `wlink`:
 
 ```bat
-zrdxbind -w zrdx.exe
+zbind -w zrdx.exe
 wlink ... option stub=zrdx.exe
 ```
 
@@ -155,20 +159,66 @@ wlink ... option stub=zrdx.exe
 ## 🪟 Win32 console programs
 
 `zrdxdpmi.exe` (or a program bound to `stub-pmx.exe`) loads a console PE32 program and the
-DLLs it imports. The DLLs are written from public API documentation only (clean room,
-[`docs/CLEANRM.MD`](docs/CLEANRM.MD)); every export has a test.
+DLLs it imports. For every static import, export forwarder and `LoadLibrary` call, the PE
+loader tries `.ZLL` first and falls back to `.DLL` ([`docs/ZLL.MD`](docs/ZLL.MD)), so a single PE32 `.exe` can run
+under Win32 (using `.DLL`) and under DOS / ZRDX (using `.ZLL`) from the same folder.
+The shipped Win32 DLLs are written from public API documentation only (clean room, [`docs/WIN32.MD`](docs/WIN32.MD)); every export has a test.
 
-| DLL | What it gives |
-|---|---|
-| `KERNEL32.DLL` (+ `KERNELBASE.DLL` forwarders) | files, console, memory and heap, environment, code pages, TEB/PEB behind `FS`, structured exceptions (`RtlUnwind` included), static and dynamic TLS, `LoadLibrary` |
-| `USER32.DLL`, `SHELL32.DLL`, `ADVAPI32.DLL`, `NTDLL.DLL` | the small subsets console programs use: `wsprintf`, `MessageBox` (text), keys, command line, registry stubs without keys, runtime helpers |
-| `MSVCRT.DLL`, `UCRTBASE.DLL` | the C runtime: stdio, strings, ctype, stdlib, time, math with x87 state, wide characters, `setjmp`, `signal`; the UCRT names `api-ms-win-crt-*` map to `UCRTBASE.DLL` |
+| DLL | Exports | What it gives |
+|---|---|---|
+| `KERNEL32.DLL` | 167 | files, wide-character (`*W`) LFN file/directory APIs, console, memory and heap, environment, code pages, TEB/PEB behind `FS`, full SEH + `SetUnhandledExceptionFilter` + `RtlUnwind`, static and dynamic TLS, `LoadLibrary`, quoted executable path in `GetCommandLineA` / `GetCommandLineW`, monotonic 1,193,182 Hz 8254 PIT Read-Back `QueryPerformanceCounter` with 1-ms `GetTickCount` / `Sleep` |
+| `KERNELBA.DLL` | 167 | forwarders to `KERNEL32` (`KERNELBASE.DLL` under DOS 8.3) |
+| `MSVCRT.DLL` | 368 | C runtime: stdio, strings, ctype, stdlib, time, math with x87 state, wide characters and `*w*` filesystem APIs, `setjmp`, `signal`, `%COMSPEC% /C` `system` / `_wsystem` |
+| `UCRTBASE.DLL` | 393 | Universal CRT runtime plus `api-ms-win-crt-*.dll` loader redirection |
+| `USER32.DLL` | 37 | console subset: `wsprintf` / `wvsprintf`, `MessageBox` (text), keys, system metrics, OEM/ANSI conversion |
+| `NTDLL.DLL` | 11 | `RtlUnwind` and runtime helpers |
+| `ADVAPI32.DLL` | 10 | registry stubs without keys and user/system helpers |
+| `SHELL32.DLL` | 6 | `CommandLineToArgvW` and shell helpers |
 
-Build them in DOS with Open Watcom: `cd win32` and `BUILD.BAT`; then copy them to `bin/`.
+Key runtime highlights: wide-character (`*W`) LFN file and directory APIs, `%COMSPEC% /C` `system` / `_wsystem`, automatic quoting of the executable path in `GetCommandLineA` / `GetCommandLineW` when it contains spaces or tabs, full SEH + `SetUnhandledExceptionFilter` + `DLL_PROCESS_DETACH` cleanup on CPU faults (both unbound under `zrdxdpmi.exe` and bound with `stub-pmx.exe`), and monotonic 1,193,182 Hz 8254 PIT Read-Back `QueryPerformanceCounter` with 1-ms `GetTickCount` / `Sleep`.
+
+Build them in DOS with Open Watcom: `cd win32` and `BUILD.BAT` (plus `python win32\GENFWD.PY KERNEL32.LNK KERNELBA.DLL KERNELBASE.DLL` for `KERNELBA.DLL`); then copy all 8 DLLs to `bin/`.
 Programs for ZRDX itself can load plug-in DLLs through the `ZRDX` service
-([`docs/SDK.MD`](docs/SDK.MD), headers in [`sdk/`](sdk)). Details, limits and the plan:
-[`docs/WIN32.MD`](docs/WIN32.MD), [`docs/MSVCRT.MD`](docs/MSVCRT.MD), [`docs/PEABI.MD`](docs/PEABI.MD),
-[`docs/NATPE.MD`](docs/NATPE.MD).
+([`docs/SDK.MD`](docs/SDK.MD), headers in [`sdk/`](sdk)). Details, limits, and export lists:
+[`docs/WIN32.MD`](docs/WIN32.MD), [`docs/ZLL.MD`](docs/ZLL.MD), [`docs/SDK.MD`](docs/SDK.MD), and
+[`docs/BUILD.MD`](docs/BUILD.MD).
+
+---
+
+## 🔀 One .EXE for Win32 and DOS / DPMI (.ZLL)
+
+A **`.ZLL`** (*ZRDX Link Library*) is a standard 32-bit PE (`PE32` i386) DLL named
+`.ZLL` instead of `.DLL`. Because Windows ignores `*.ZLL` files while ZRDX (`stub-pmx.exe`
+and `zrdxdpmi.exe`) searches **`.ZLL` before `.DLL`** for every import, forwarder, and
+`LoadLibrary` call, a **single `zbind`-bound PE32 `.EXE`** runs natively on both Windows
+and DOS / DPMI from the exact same folder:
+
+- **Windows (Win32 / WOW64)** follows `e_lfanew` (`0x3C`) straight to the `"PE\0\0"` header,
+  skips `stub-pmx.exe`, and ignores the 14-byte `"ZRDX"` trailer at `EOF`.
+- **DOS / DPMI** executes `stub-pmx.exe` at offset 0 (or `zrdxdpmi.exe APP.EXE` for an
+  unbound PE), enters 32-bit protected mode, and loads the exact same PE32 image.
+
+| Platform | Entry & Loader | System / Runtime Libraries | App Backend (`ENGINE.DLL` import) |
+|---|---|---|---|
+| **Windows (Win32 / WOW64)** | Windows PE loader jumps via `e_lfanew` | Loads native `System32` DLLs (`kernel32.dll`, `msvcrt.dll`, ...) | Loads Win32 `ENGINE.DLL` next to the `.EXE` |
+| **DOS / DPMI (`stub-pmx` or `zrdxdpmi`)** | `stub-pmx.exe` (or `zrdxdpmi.exe`) maps the same PE32 image | Loads `KERNEL32.ZLL`, `MSVCRT.ZLL`, ... next to the `.EXE` | Loads DOS `ENGINE.ZLL` first (falls back to `ENGINE.DLL` if no `.ZLL`) |
+
+```bat
+:: Build once with Open Watcom and bind stub-pmx.exe
+wcl386 -zq -bt=nt -l=nt app.c
+zbind32w -r -n app.exe
+```
+
+```text
+APPDIR\
+  APP.EXE          :: runs natively on both Windows and DOS / DPMI
+  KERNEL32.ZLL     :: ZRDX bin\KERNEL32.DLL renamed to .ZLL (ignored by Windows)
+  MSVCRT.ZLL       :: ZRDX bin\MSVCRT.DLL renamed to .ZLL (ignored by Windows)
+  ENGINE.DLL       :: optional Win32 backend (used on Windows)
+  ENGINE.ZLL       :: optional DOS/DPMI backend (used on DOS before ENGINE.DLL)
+```
+
+Full rules, resolution order, and patterns: [`docs/ZLL.MD`](docs/ZLL.MD).
 
 ---
 
@@ -184,21 +234,21 @@ The built-in host was checked against the DPMI 0.9 specification (in [`docs/`](d
 
 **49 of 49** functions are in the dispatch table, for 16-bit and 32-bit clients. Current
 qualification: **55 native cases** and **17 bound API cases** on each of RAW, XMS and VCPI,
-99 loader results and 11 tooling tests. Details, limits and evidence: [`docs/D09COV.MD`](docs/D09COV.MD),
-[`docs/D09WORK.MD`](docs/D09WORK.MD), [`docs/D09ABI.MD`](docs/D09ABI.MD).
+99 loader results and 11 tooling tests. Details, limits and evidence: [`docs/D09ABI.MD`](docs/D09ABI.MD)
+and [`docs/BUILD.MD`](docs/BUILD.MD).
 
 > Honest note: memory is **not swapped to disk** in release builds.
-> An experimental SWAP build (off by default, QEMU RAW/XMS only) pages client memory to a file; its size is set per program with `zrdxconf /S<hex MB>` (0 = off): [`docs/SWAPDES.MD`](docs/SWAPDES.MD).
+> An experimental SWAP build (off by default, QEMU RAW/XMS only) pages client memory to a file; its size is set per program with `zconf /S<hex MB>` (0 = off): [`docs/BUILD.MD`](docs/BUILD.MD).
 
 ---
 
-## 🎛️ Settings: `zrdxconf`
+## 🎛️ Settings: `zconf` (`zconf.exe` / `zconf32w.exe`)
 
 ```bat
-zrdxconf [options] <filename>
+zconf [options] <filename>
 ```
 
-`<filename>` is a program bound with `zrdxbind`. Without switches `zrdxconf`
+`<filename>` is a program bound with `zbind`. Without switches `zconf`
 prints the current configuration; with switches it prints what changes and
 writes the new values.
 
@@ -209,6 +259,7 @@ writes the new values.
 | `/T<hex>` | size of the DOS **transfer buffer**, in paragraphs (max `1000`) | `400` |
 | `/M<0/1>` | detection order: `0` = DPMI → VCPI, `1` = VCPI → DPMI | `0` |
 | `/B<0/1>` | startup copyright banner: `0` = off, `1` = on | `1` |
+| `/S<hex>` | max. swap file size in MB (`0..80`, `0` = off) | `0` |
 | `/H`, `/?` | help | |
 
 <details>
@@ -248,17 +299,17 @@ The settings are the **last 14 bytes of the bound program**:
  offset  size  field
  ------  ----  -----------------------------------------------
   -14      4   signature "ZRDX"
-  -10      2   flags: bit 0 = banner off, bit 1 = VCPI before DPMI
+  -10      1   flags: bit 0 = banner off, bit 1 = VCPI before DPMI
+   -9      1   max. swap file size (MB, 0..80h)
    -8      2   transfer buffer size (paragraphs)
    -6      4   max. XMS/RAW memory (KB)
    -2      2   low memory to leave free (paragraphs)
 ```
 
-`zrdxbind` writes the default block; the stub reads it at start (it opens its own
+`zbind` writes the default block; the stub reads it at start (it opens its own
 file anyway). Because it does not depend on the stub code, **the stub can be
-UPX-packed** and still be configured. Programs bound by an older `zrdxbind` have
-no such block: `zrdxconf` appends a default one when it
-does not find it (also for any other file).
+UPX-packed** and still be configured. Programs bound by an older binder with
+no such block get a default one appended when `zconf` updates them (also for any other file).
 
 ### 🧩 Why so few switches?
 
@@ -283,16 +334,17 @@ Only **free tools**. No Borland C, no TASM, no TLINK, no MS link.
 
 | Tool | Version | Used for |
 |---|---|---|
-| [**NASM**](https://nasm.us/) | 3.01 on the host, 0.98.39 in DOS | the whole stub and the binder |
-| [**Open Watcom**](https://github.com/open-watcom/open-watcom-v2) | `wmake`, `wlink`, `wcl` | linking and the C tools |
-| [**UPX**](https://upx.github.io/) | 5.x (tested with 5.1.0) | packing the stubs, `zrdxbind.com` and `zrdxconf` |
+| [**NASM**](https://nasm.us/) | 3.01 on the host, 0.98.39 in DOS | the whole stub |
+| [**Open Watcom**](https://github.com/open-watcom/open-watcom-v2) | `wmake`, `wlink`, `wcc`/`wcc386`, `wcl`/`wcl386` | linking and the C tools (`zbind`, `zconf`, `aligner`) |
+| [**UPX**](https://upx.github.io/) | 5.x (tested with 5.1.0 and 5.3.1) | packing the stubs, `zbind.exe` and `zconf.exe` |
 
-Set the `WATCOM` environment variable, put the tools in `PATH` and run, in `src/`:
+On Windows, running `build.bat` in `src\` invokes `src\mkwin.py`, which assembles OMF objects with host NASM, compiles and links the 16-bit DOS and 32-bit Win32 tools (`zbind.exe`, `zbind32w.exe`, `zconf.exe`, `zconf32w.exe`, `aligner.exe`, `align32w.exe`, `zrdxdpmi.exe`, and the raw stubs) with Open Watcom inside a hidden DOSBox-X session using a private config copy, packs and aligns the stubs on the host (`14 336` bytes for `stub-le` / `stub-pe` / `stub-rdf`, `19 456` bytes for `stub-pmx`), and installs all 9 binaries into `bin\`. The 8 Win32 DLLs are built in `win32\` with `win32\BUILD.BAT` (plus `python win32\GENFWD.PY KERNEL32.LNK KERNELBA.DLL KERNELBASE.DLL` to generate `KERNELBA.DLL`).
 
 ```bat
-wmake                 :: zrdxbind.com, zrdxconf.exe, zrdxdpmi.exe and the stubs (stub-le/pe/pmx/rdf.exe) in binder\
+build.bat             :: Windows host build (zbind/zconf DOS + Win32, zrdxdpmi, stubs) and install
+wmake                 :: DOS build: zbind.exe, zbind32w.exe, zconf.exe, zconf32w.exe, zrdxdpmi.exe and the stubs in binder\
 wmake STUB=zrdx.exe PESTUB=zrdxpe.exe RDFSTUB=zrdxrdf.exe   :: unpacked stubs
-wmake install         :: copy zrdxbind.com, zrdxconf.exe, zrdxdpmi.exe and the stubs to ..\bin
+wmake install         :: copy zbind*, zconf*, zrdxdpmi.exe and the stubs to ..\bin
 wmake clean
 ```
 
@@ -320,6 +372,10 @@ All variables, the native host, QEMU qualification, installation and reports:
 | `tests/dpmi/` | native DPMI host fixtures, 55 cases, RAW / XMS / VCPI, QEMU for CPU-fault checks |
 | `tests/pe/`, `tests/mz/`, `tests/bind/` | generated PE (with DLLs, TLS, forwarders), MZ-aligner and binder inputs, valid and damaged |
 | `tests/win32/` | the Win32 layer: console programs built by Open Watcom for KERNEL32, USER32, MSVCRT, UCRTBASE and the others |
+| `tests/win32/TESTWFS.PY` | Wide-path (`*W`) filesystem/CRT APIs, LFN `GetModuleFileNameA`, `FileTimeToDosDateTime`, `GetDiskFreeSpaceExA`, `_wgetenv`, `system`/`_wsystem`, and PIT `QueryPerformanceCounter`/`GetTickCount` resolution and monotonicity |
+| `tests/zll/TESTZLL.PY` | `.ZLL` -> `.DLL` lookup priority, split `MZ`+`PE32` dual Win32/DOS executables, UPX `--strip-relocs=0`, `stub-pmx` CPU exception SEH + `.ZLL` detach, `GetCommandLine` path quoting, and `MODULE.DLL!symbol` import diagnostics |
+| `tests/setup/ZRDXCONF.PY` | `zconf` and `zconf32w` trailer creation, option round-trips, and error handling |
+| `tests/build/MKCHECK.PY`, `DOCCHECK.PY` | Makefile `%include` dependency audit and documentation/link/export hygiene checks |
 | `tests/swap/` | the SWAP build, RAW and XMS on QEMU (`SWAPRUN.PY`) |
 | `tests/clip/` | clipboard mock |
 | `tests/mem/` | `malloc` size comparison with DOS/4GW and CauseWay |
@@ -330,13 +386,13 @@ DOS file I/O larger than the transfer buffer, LFN and clipboard translation.
 
 ### 📏 Memory available to `malloc`
 
-`tests/mem` has a small Watcom C program (it prints the largest block one `malloc` can return) and batch files that build `memd.exe` (DOS/4GW), `memc.exe` (CauseWay) and `memz.exe` (ZRDX); see [`docs/MEMTEST.MD`](docs/MEMTEST.MD). In DOSBox-X with 3000 MB of RAM ZRDX gave one block of 2995 MB, DOS/4GW only 62 MB; CauseWay gave about 1 GB through its swap file (old measurement, recorded in [`docs/HISTORY.MD`](docs/HISTORY.MD)).
+`tests/mem` has a small Watcom C program (it prints the largest block one `malloc` can return) and batch files that build `memd.exe` (DOS/4GW), `memc.exe` (CauseWay) and `memz.exe` (ZRDX); see [`docs/BUILD.MD`](docs/BUILD.MD). In DOSBox-X with 3000 MB of RAM ZRDX gave one block of 2995 MB, DOS/4GW only 62 MB; CauseWay gave about 1 GB through its swap file (historical measurement noted in [`docs/BUILD.MD`](docs/BUILD.MD)).
 
 ### 🔬 Experimental: SWAP
 
 The old dormant `vmm.asm` was removed (task 132). Paging to a file
 now lives in `src/swapmm.asm`, built only with `%assign SWAP 1`;
-see [`docs/SWAPDES.MD`](docs/SWAPDES.MD). `tests/swap/SWAPRUN.PY --regress`
+see [`docs/BUILD.MD`](docs/BUILD.MD). `tests/swap/SWAPRUN.PY --regress`
 runs the whole regression on the SWAP build (RAW and XMS on QEMU).
 
 ---
@@ -344,10 +400,11 @@ runs the whole regression on the SWAP build (RAW and XMS on QEMU).
 ## 🗂️ Repository
 
 ```
-bin/        prebuilt: zrdxbind.com, zrdxconf.exe, stub-le.exe, stub-pe.exe,
-            stub-pmx.exe, stub-rdf.exe, zrdxdpmi.exe (standalone DPMI
-            host with the PE loader) and the Win32 DLLs
-src/        the sources (NASM) and the makefile
+bin/        prebuilt: zbind.exe, zbind32w.exe, zconf.exe, zconf32w.exe,
+            stub-le.exe, stub-pe.exe, stub-pmx.exe, stub-rdf.exe,
+            zrdxdpmi.exe (standalone DPMI host with the PE loader)
+            and the Win32 DLLs
+src/        the sources (NASM and C), makefile, and build.bat
   zrdx.asm      main file, includes everything (builds stub-le.exe)
   zrdxpe.asm    PE stub root     zrdxrdf.asm  RDOFF2 stub root
   zrdxdpmi.asm   host-only root; zrdxnp.asm = product zrdxdpmi.exe
@@ -362,49 +419,60 @@ src/        the sources (NASM) and the makefile
   peload.asm, pereg.asm, peexp.asm, peimp.asm   PE images, modules,
                 exports, imports (DLL service); vendor.asm = ZRDX API
   nathost.asm   native host (zrdxdpmi.exe)
-  binder/       zrdxbind.com source (bnd.asm, a .COM program)
+  binder/       zbind.exe / zbind32w.exe source (zbind.c)
   aligner/      stub aligner
-  zrdxconf.c    the settings utility
+  zcfg.c, zcfg.h  shared 14-byte "ZRDX" trailer and file I/O module
+  zconf.c       the settings utility (zconf.exe / zconf32w.exe)
+  build.bat     Windows build wrapper for wmake
 win32/      the Win32 DLLs (C and NASM, built with BUILD.BAT) and their
             generators
 sdk/        ZRDXAPI.H / ZRDXAPI.INC: the ZRDX service for PE programs
 tests/      CHECK.PY and the suites above
-docs/       BUILD.MD, D09COV.MD (DPMI coverage), BACKLOG.TXT, HISTORY.MD, plans
+docs/       README.MD, BUILD.MD, WIN32.MD, ZLL.MD, SDK.MD, D09ABI.MD, BACKLOG.TXT, HISTORY.TXT, specs
 history.txt changes by version
 LICENSE     CC0 1.0
 ```
 
-Start with [`docs/README.MD`](docs/README.MD) — the project guide.
+Documentation index and guides:
+
+- [`docs/README.MD`](docs/README.MD) — documentation index
+- [`docs/BUILD.MD`](docs/BUILD.MD) — building, testing, packaging, swap & qualification runners
+- [`docs/WIN32.MD`](docs/WIN32.MD) — Win32 console subsystem, 8 clean-room DLLs, host notes
+- [`docs/ZLL.MD`](docs/ZLL.MD) — `.ZLL` dual Win32/DOS PE32 libraries and split `MZ`+`PE32` binding
+- [`docs/SDK.MD`](docs/SDK.MD) — ring-3 `INT 2Fh 168Ah` `"ZRDX"` vendor API & `sdk/` wrappers
+- [`docs/D09ABI.MD`](docs/D09ABI.MD) — native DPMI 0.9 host ABI, frames, locked stacks, budgets
 
 ---
 
 ## 📜 History
 
-Version **0.51OSE**: the project moved to NASM + Open Watcom + UPX, the settings were moved
-to the end of the bound file, `zrdxconf` was rewritten, `zrdxbind` became a `.COM` that reads the
-stubs from its directory, PE and RDOFF2 loaders were added. Current release **0.53OSE**: DPMI 0.9
-hardening, the native `zrdxdpmi.exe` host with the PE loader and DLL service, PE DLLs, TEB/SEH/TLS,
-the Win32 console layer (KERNEL32 ... UCRTBASE), 14 336-byte packed stubs, the 18 944-byte `stub-pmx.exe`
-and the `zrdxbind` stub switches `-pe` / `-pmx`. See
-[`docs/HISTORY.MD`](docs/HISTORY.MD), the plans in [`docs/BACKLOG.TXT`](docs/BACKLOG.TXT) and
-[`history.txt`](history.txt).
+Current release: 0.54OSE.
+
+Version **0.51OSE** moved the project to NASM + Open Watcom + UPX, stored the settings trailer
+at the end of the bound file, rewrote the configurator and binder, and added the PE and RDOFF2
+loaders. Current release **0.54OSE** and subsequent updates cover DPMI 0.9 hardening, the native
+`zrdxdpmi.exe` host with the PE loader and DLL service, portable C89 `zbind` / `zbind32w` and
+`zconf` / `zconf32w`, `14 336`-byte packed stubs, the `19 456`-byte `stub-pmx.exe`, single-hop
+split `MZ`+`PE32` dual Win32/DOS binding, `.ZLL` -> `.DLL` library lookup, the 8 clean-room
+Win32 DLLs (`KERNEL32`, `KERNELBA`, `USER32`, `NTDLL`, `ADVAPI32`, `SHELL32`, `MSVCRT`,
+`UCRTBASE`), TEB/SEH/TLS, and PIT-backed high-resolution timers. See
+[`history.txt`](history.txt), the task log in [`docs/HISTORY.TXT`](docs/HISTORY.TXT), and the
+plans in [`docs/BACKLOG.TXT`](docs/BACKLOG.TXT).
 
 ---
 
 ## ⚠️ Notes and limitations
 
-- **Memory is not swapped to disk** in release builds. Swap-file paging exists only as an experimental build (`%assign SWAP 1`, tested on QEMU RAW/XMS, not on VCPI); see [`docs/SWAPDES.MD`](docs/SWAPDES.MD). DPMI 0600h/0601h count page locks there and are no-ops otherwise.
+- **Memory is not swapped to disk** in release builds. Swap-file paging exists only as an experimental build (`%assign SWAP 1`, tested on QEMU RAW/XMS, not on VCPI); see [`docs/BUILD.MD`](docs/BUILD.MD). DPMI 0600h/0601h count page locks there and are no-ops otherwise.
 - **DPMI:** 0.9 only; DPMI 1.0 is not implemented and not planned. The only vendor extension is `ZRDX` (0A00h on `stub-pmx.exe`); everywhere else 0A00h answers `CF=1`.
-- **PE / Win32:** console programs only, PE32 i386, no delay imports, no threads, no GUI (`MessageBox` writes text). Only the functions listed in [`docs/WIN32.MD`](docs/WIN32.MD) and [`docs/MSVCRT.MD`](docs/MSVCRT.MD) exist; a missing DLL or import stops the load with a message ("can't open PE DLL", "unresolved PE import"). Design: [`docs/PEPLAN.MD`](docs/PEPLAN.MD).
+- **PE / Win32:** console programs only, PE32 i386, no delay imports, no threads, no GUI (`MessageBox` writes text). Only the functions listed in [`docs/WIN32.MD`](docs/WIN32.MD) exist; a missing DLL or import stops the load with a message (`"can't open PE DLL"`, `"unresolved PE import: MODULE.DLL!symbol"` or `"MODULE.DLL!#ordinal"`).
 - **How it was verified:** the release matrix (55 native and 17 bound cases on each of RAW, XMS and VCPI,
   99 loader results, the Win32 suites) passed on the reference machine on 2026-11-16 with DOSBox-X 2024.03.01
   and QEMU 11.1.1 (`tests/dpmi/MATRIX.PY`). CPU-fault checks and the VCPI debug-watch checks need QEMU with a
   FreeDOS image, which is not shipped. DOSBox-X alone cannot run them.
 - **Test setup is local:** the runners take DOSBox-X, the DOS tool tree, Open Watcom and the disk image from
   environment variables (see above); none of them is shipped.
-- **Recorded source fingerprint:** `docs/TOOLS.JSN` holds the source hash and the file hashes of `bin/` from
-  2026-11-16; a rebuild gives byte-identical tools (the DLLs differ only in the link time stamp).
-- **Specifications in `docs/`** (`DPMI09.HTM`, `DPMI10.TXT`, `VCPI.TXT`) are third-party documents kept for
+- **Specifications in `docs/`** (`DPMI09.HTM`, `DPMI10.TXT`, `DPMI10.md`, `VCPI.TXT`) are third-party documents kept for
   reference. Their copyright stays with the original owners; the CC0 license applies to the ZRDX sources only.
 
 ---

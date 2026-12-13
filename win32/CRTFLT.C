@@ -16,20 +16,20 @@
 #define MAXLIMB 300
 #define STRTOD_DIGITS 780
 
-/* decimal digit array, least significant digit first */
-static void mulsmall(char *d, int *n, DWORD f)
+/* base-10000 limb array, least significant limb first */
+static void mulsmall10k(WORD *d, int *n, DWORD f)
 {
     DWORD carry = 0, v;
     int i;
 
     for (i = 0; i < *n; i++) {
-        v = (DWORD)(unsigned char)d[i] * f + carry;
-        d[i] = (char)(v % 10);
-        carry = v / 10;
+        v = (DWORD)d[i] * f + carry;
+        d[i] = (WORD)(v % 10000UL);
+        carry = v / 10000UL;
     }
     while (carry) {
-        d[(*n)++] = (char)(carry % 10);
-        carry /= 10;
+        d[(*n)++] = (WORD)(carry % 10000UL);
+        carry /= 10000UL;
     }
 }
 
@@ -38,10 +38,11 @@ static void mulsmall(char *d, int *n, DWORD f)
 static int exact_digits(DWORD lo, DWORD hi, char *out,
                         int *decpt)
 {
-    static char dig[MAXDIG];
+    static WORD dig[220];
     DWORD l[4];
-    int expo = (int)((hi >> 20) & 0x7FF), e2, n = 0, i, k;
+    int expo = (int)((hi >> 20) & 0x7FF), e2, n = 0, i, k, len;
     DWORD rem, cur;
+    WORD top;
 
     l[0] = lo & 0xFFFF;
     l[1] = lo >> 16;
@@ -56,32 +57,54 @@ static int exact_digits(DWORD lo, DWORD hi, char *out,
         rem = 0;
         for (i = 3; i >= 0; i--) {
             cur = (rem << 16) | l[i];
-            l[i] = cur / 10;
-            rem = cur % 10;
+            l[i] = cur / 10000UL;
+            rem = cur % 10000UL;
         }
-        dig[n++] = (char)rem;
+        dig[n++] = (WORD)rem;
     }
     if (e2 >= 0) {
         for (k = e2; k >= 15; k -= 15)
-            mulsmall(dig, &n, 32768UL);
+            mulsmall10k(dig, &n, 32768UL);
         if (k)
-            mulsmall(dig, &n, 1UL << k);
-        *decpt = n;
+            mulsmall10k(dig, &n, 1UL << k);
     } else {
         for (k = -e2; k >= 6; k -= 6)
-            mulsmall(dig, &n, 15625UL);
+            mulsmall10k(dig, &n, 15625UL);
         if (k) {
             DWORD p = 1;
 
             while (k--)
                 p *= 5;
-            mulsmall(dig, &n, p);
+            mulsmall10k(dig, &n, p);
         }
-        *decpt = n + e2;
     }
-    for (i = 0; i < n; i++)
-        out[i] = (char)('0' + dig[n - 1 - i]);
-    return n;
+    top = dig[n - 1];
+    len = 0;
+    if (top >= 1000) {
+        out[len++] = (char)('0' + top / 1000);
+        out[len++] = (char)('0' + (top / 100) % 10);
+        out[len++] = (char)('0' + (top / 10) % 10);
+        out[len++] = (char)('0' + top % 10);
+    } else if (top >= 100) {
+        out[len++] = (char)('0' + top / 100);
+        out[len++] = (char)('0' + (top / 10) % 10);
+        out[len++] = (char)('0' + top % 10);
+    } else if (top >= 10) {
+        out[len++] = (char)('0' + top / 10);
+        out[len++] = (char)('0' + top % 10);
+    } else {
+        out[len++] = (char)('0' + top);
+    }
+    for (i = n - 2; i >= 0; i--) {
+        WORD v = dig[i];
+
+        out[len++] = (char)('0' + v / 1000);
+        out[len++] = (char)('0' + (v / 100) % 10);
+        out[len++] = (char)('0' + (v / 10) % 10);
+        out[len++] = (char)('0' + v % 10);
+    }
+    *decpt = e2 >= 0 ? len : len + e2;
+    return len;
 }
 
 int crt_cvt(DWORD lo, DWORD hi, int mode, int ndig, char *out,

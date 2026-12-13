@@ -160,6 +160,48 @@ BOOL WINAPI FileTimeToSystemTime(const FileTime *ft, SysTime *st)
     return TRUE;
 }
 
+BOOL WINAPI FileTimeToLocalFileTime(const FileTime *ft, FileTime *out)
+{
+    DWORD lo, hi;
+    W32T("FileTimeToLocalFileTime");
+
+    if (ft == NULL || out == NULL || (ft->hi & 0x80000000UL)) {
+        w32_seterr(ERROR_INVALID_PARAMETER);
+        return FALSE;
+    }
+    lo = ft->lo;
+    hi = ft->hi;
+    out->lo = lo;
+    out->hi = hi;
+    return TRUE;
+}
+
+BOOL WINAPI FileTimeToDosDateTime(const FileTime *ft, WORD *date,
+                                  WORD *time)
+{
+    FileTime r;
+    SysTime st;
+    W32T("FileTimeToDosDateTime");
+
+    if (ft == NULL || date == NULL || time == NULL ||
+            (ft->hi & 0x80000000UL)) {
+        w32_seterr(ERROR_INVALID_PARAMETER);
+        return FALSE;
+    }
+    r.lo = ft->lo + 19999999UL;
+    r.hi = ft->hi + (r.lo < ft->lo ? 1UL : 0UL);
+    if (!FileTimeToSystemTime(&r, &st) || st.year < 1980 ||
+            st.year > 2107) {
+        w32_seterr(ERROR_INVALID_PARAMETER);
+        return FALSE;
+    }
+    *date = (WORD)(((st.year - 1980) << 9) | (st.month << 5) |
+                   st.day);
+    *time = (WORD)((st.hour << 11) | (st.minute << 5) |
+                   (st.second / 2));
+    return TRUE;
+}
+
 void WINAPI GetLocalTime(SysTime *st)
 {
     struct dregs d, t, d2;
@@ -201,19 +243,6 @@ void WINAPI GetSystemTimeAsFileTime(FileTime *ft)
     SystemTimeToFileTime(&st, ft);
 }
 
-extern void int1a(struct dregs *r);
-#pragma aux int1a = \
-    "push ebp" \
-    "mov ebp, eax" \
-    "mov eax, [ebp]" \
-    "int 1Ah" \
-    "mov [ebp], eax" \
-    "mov [ebp + 8], ecx" \
-    "mov [ebp + 12], edx" \
-    "pop ebp" \
-    parm [eax] \
-    modify [eax ebx ecx edx esi edi];
-
 extern void int2f(struct dregs *r);
 #pragma aux int2f = \
     "push ebp" \
@@ -224,53 +253,154 @@ extern void int2f(struct dregs *r);
     parm [eax] \
     modify [eax ebx ecx edx esi edi];
 
-/* BIOS ticks (18.2 per second), midnight wraps are added */
-static DWORD bios_ticks(void)
-{
-    static DWORD wraps;
-    struct dregs r;
+/* PIT channel 0 read-back (0xC2): returns (status << 16) | count */
+extern DWORD pit_c2(void);
+#pragma aux pit_c2 = \
+    "pushfd" \
+    "cli" \
+    "mov al, 0C2h" \
+    "out 43h, al" \
+    "in al, 40h" \
+    "shl eax, 16" \
+    "mov edx, eax" \
+    "in al, 40h" \
+    "mov dl, al" \
+    "in al, 40h" \
+    "mov dh, al" \
+    "popfd" \
+    "mov eax, edx" \
+    value [eax] \
+    modify [edx];
 
-    w32_zero(&r, sizeof r);
-    int1a(&r);
-    if (r.eax & 0xFF)
+/* low 32 bits of (hi:lo * 1000) / 1193182 using hardware 32-bit mul/div */
+extern DWORD qpc_to_ms(DWORD lo, DWORD hi);
+#pragma aux qpc_to_ms = \
+    "mov ecx, 1000" \
+    "mul ecx" \
+    "push eax" \
+    "mov ebx, edx" \
+    "mov eax, esi" \
+    "mul ecx" \
+    "add eax, ebx" \
+    "adc edx, 0" \
+    "mov ecx, 1193182" \
+    "div ecx" \
+    "pop eax" \
+    "div ecx" \
+    parm [eax] [esi] \
+    value [eax] \
+    modify [ebx ecx edx];
+
+/* BDA tick count (18.2 Hz), detecting midnight wraps without clearing 0040:0070h */
+static DWORD bda_ticks(void)
+{
+    static DWORD wraps, prev;
+    static int init;
+    DWORD cur = *(volatile DWORD *)0x46CUL;
+
+    if (init && cur + 1000UL < prev)
         wraps++;
-    return (((r.ecx & 0xFFFF) << 16) | (r.edx & 0xFFFF)) +
-           wraps * TICKS_DAY;
+    init = 1;
+    prev = cur;
+    return cur + wraps * TICKS_DAY;
+}
+
+/* elapsed 1,193,182 Hz counts within current 65536-tick PIT channel 0 cycle */
+static DWORD pit_sub(void)
+{
+    DWORD raw = pit_c2();
+    DWORD st = (raw >> 16) & 0xFFUL;
+    DWORD cnt = raw & 0xFFFFUL;
+
+    if (((st >> 1) & 3UL) == 3UL) {
+        DWORD half = (cnt == 0) ? 32767UL : ((65536UL - cnt) >> 1);
+        return half + ((st & 0x80UL) ? 0UL : 32768UL);
+    }
+    return cnt == 0 ? 0UL : ((65536UL - cnt) & 0xFFFFUL);
+}
+
+/* monotonic 64-bit counter at 1,193,182 Hz from BDA ticks and PIT channel 0 */
+static void qpc_read(DWORD *out_lo, DWORD *out_hi)
+{
+    static DWORD last_b, last_sub;
+    static int init;
+    DWORD b1, b2, sub;
+    int tries;
+
+    for (tries = 0; tries < 4; tries++) {
+        b1 = bda_ticks();
+        sub = pit_sub();
+        b2 = bda_ticks();
+        if (b1 == b2)
+            break;
+    }
+    if (init) {
+        if (b2 == last_b && last_sub >= 49152UL && sub < 16384UL)
+            b2++;
+        else if (b2 + 1UL == last_b && sub < 16384UL && last_sub < 16384UL)
+            b2++;
+        else if (b2 == last_b + 1UL && sub >= 65400UL &&
+                 last_sub >= 65000UL && sub >= last_sub)
+            b2--;
+        if (b2 < last_b || (b2 == last_b && sub < last_sub)) {
+            b2 = last_b;
+            sub = last_sub;
+        }
+    }
+    init = 1;
+    last_b = b2;
+    last_sub = sub;
+    *out_lo = (b2 << 16) | sub;
+    *out_hi = b2 >> 16;
 }
 
 DWORD WINAPI GetTickCount(void)
 {
-    DWORD t = bios_ticks();
+    DWORD lo, hi;
     W32T("GetTickCount");
 
-    return (t / 1000) * 54925UL + (t % 1000) * 54925UL / 1000;
+    qpc_read(&lo, &hi);
+    return qpc_to_ms(lo, hi);
 }
 
 BOOL WINAPI QueryPerformanceFrequency(DWORD *f)
 {
     W32T("QueryPerformanceFrequency");
+
+    if (f == NULL) {
+        w32_seterr(ERROR_INVALID_PARAMETER);
+        return FALSE;
+    }
     f[0] = 1193182UL;
     f[1] = 0;
     return TRUE;
 }
 
-/* the BIOS tick is 65536 counts of the 1193182 Hz timer */
 BOOL WINAPI QueryPerformanceCounter(DWORD *c)
 {
-    DWORD t = bios_ticks();
     W32T("QueryPerformanceCounter");
 
-    c[0] = t << 16;
-    c[1] = t >> 16;
+    if (c == NULL) {
+        w32_seterr(ERROR_INVALID_PARAMETER);
+        return FALSE;
+    }
+    qpc_read(&c[0], &c[1]);
     return TRUE;
 }
 
 void WINAPI Sleep(DWORD ms)
 {
-    DWORD start = GetTickCount();
+    DWORD start;
     struct dregs r;
     W32T("Sleep");
 
+    if (ms == 0) {
+        w32_zero(&r, sizeof r);
+        r.eax = 0x1680;
+        int2f(&r);
+        return;
+    }
+    start = GetTickCount();
     while (GetTickCount() - start < ms) {
         w32_zero(&r, sizeof r);
         r.eax = 0x1680;

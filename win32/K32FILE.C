@@ -10,7 +10,12 @@
 #define GENERIC_READ 0x80000000UL
 #define GENERIC_WRITE 0x40000000UL
 #define GENERIC_ALL 0x10000000UL
-#define IOCHUNK 4096UL
+#define IOCHUNK 0x40000000UL
+
+extern int WINAPI WideCharToMultiByte(UINT, DWORD, const WORD *,
+                                      int, char *, int,
+                                      const char *, BOOL *);
+extern DWORD WINAPI GetFileAttributesA(const char *);
 
 static HANDLE stdh[3];
 
@@ -94,6 +99,11 @@ HANDLE WINAPI CreateFileA(const char *name, DWORD access,
             (share & 3) == 2 ? 0x30 : 0x40;
     if (same(name, "CONOUT$") || same(name, "CONIN$"))
         name = "CON";
+    if (disp == 1 && !same(name, "CON") &&
+            GetFileAttributesA(name) != 0xFFFFFFFFUL) {
+        w32_seterr(80);
+        return INVALID_HANDLE_VALUE;
+    }
     w32_zero(&r, sizeof r);
     r.eax = 0x716C;
     r.ebx = mode;
@@ -117,6 +127,24 @@ HANDLE WINAPI CreateFileA(const char *name, DWORD access,
     if ((disp == 2 || disp == 4) && (taken == 1 || taken == 3))
         w32_seterr(ERROR_ALREADY_EXISTS);
     return w32_hdos((int)(r.eax & 0xFFFF));
+}
+
+HANDLE WINAPI CreateFileW(const WORD *name, DWORD access,
+                          DWORD share, void *sa, DWORD disp,
+                          DWORD flags, HANDLE tmpl)
+{
+    char narrow[270];
+    W32T("CreateFileW");
+
+    if (name == NULL) {
+        w32_seterr(ERROR_INVALID_PARAMETER);
+        return INVALID_HANDLE_VALUE;
+    }
+    if (!WideCharToMultiByte(0, 0, name, -1, narrow,
+                             sizeof narrow, NULL, NULL))
+        return INVALID_HANDLE_VALUE;
+    return CreateFileA(narrow, access, share, sa, disp, flags,
+                       tmpl);
 }
 
 BOOL WINAPI CloseHandle(HANDLE h)
@@ -149,9 +177,17 @@ static BOOL transfer(DWORD ah, HANDLE h, char *buf, DWORD n,
     DWORD got, part;
     int d = w32_dosh(h);
 
+    if (done == NULL) {
+        w32_seterr(ERROR_INVALID_PARAMETER);
+        return FALSE;
+    }
     *done = 0;
     if (d < 0) {
         w32_seterr(ERROR_INVALID_HANDLE);
+        return FALSE;
+    }
+    if (n > 0 && buf == NULL) {
+        w32_seterr(ERROR_INVALID_PARAMETER);
         return FALSE;
     }
     while (*done < n) {
@@ -166,7 +202,7 @@ static BOOL transfer(DWORD ah, HANDLE h, char *buf, DWORD n,
             w32_seterr(w32_doserr(&r));
             return FALSE;
         }
-        got = r.eax & 0xFFFF;
+        got = r.eax;
         *done += got;
         if (got < part) {
             if (ah == 0x40) {

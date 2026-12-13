@@ -423,3 +423,75 @@ char *__cdecl _getcwd(char *buf, int size)
         crt_copy(buf, tmp, n + 1);
     return buf;
 }
+
+int __cdecl _chsize(int fd, long size)
+{
+    FdRec *r = fdget(fd);
+    DWORD cur, end, rem, part, put, err;
+    long zero;
+    char zbuf[512];
+    int i;
+
+    if (r == NULL)
+        return -1;
+    if (size < 0) {
+        crt_errno = CRT_EINVAL;
+        return -1;
+    }
+    r->flags &= ~(DWORD)(FD_PEND | FD_EOF);
+    zero = 0;
+    cur = SetFilePointer(r->h, 0, &zero, 1);
+    if (cur == 0xFFFFFFFFUL) {
+        crt_seterr_win(GetLastError());
+        return -1;
+    }
+    zero = 0;
+    end = SetFilePointer(r->h, 0, &zero, 2);
+    if (end == 0xFFFFFFFFUL) {
+        crt_seterr_win(GetLastError());
+        zero = 0;
+        SetFilePointer(r->h, (long)cur, &zero, 0);
+        return -1;
+    }
+    if ((DWORD)size <= end) {
+        zero = 0;
+        if (SetFilePointer(r->h, size, &zero, 0) == 0xFFFFFFFFUL) {
+            err = GetLastError();
+            zero = 0;
+            SetFilePointer(r->h, (long)cur, &zero, 0);
+            crt_seterr_win(err);
+            return -1;
+        }
+        if (!SetEndOfFile(r->h)) {
+            err = GetLastError();
+            zero = 0;
+            SetFilePointer(r->h, (long)cur, &zero, 0);
+            crt_seterr_win(err);
+            return -1;
+        }
+    } else {
+        for (i = 0; i < (int)sizeof zbuf; i++)
+            zbuf[i] = 0;
+        rem = (DWORD)size - end;
+        while (rem > 0) {
+            part = rem > sizeof zbuf ? sizeof zbuf : rem;
+            put = 0;
+            if (!WriteFile(r->h, zbuf, part, &put, NULL) ||
+                    put != part) {
+                err = put == part ? GetLastError() :
+                      (GetLastError() ? GetLastError() : 112);
+                zero = 0;
+                SetFilePointer(r->h, (long)end, &zero, 0);
+                SetEndOfFile(r->h);
+                zero = 0;
+                SetFilePointer(r->h, (long)cur, &zero, 0);
+                crt_seterr_win(err);
+                return -1;
+            }
+            rem -= part;
+        }
+    }
+    zero = 0;
+    SetFilePointer(r->h, (long)cur, &zero, 0);
+    return 0;
+}

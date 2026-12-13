@@ -21,7 +21,7 @@ def generate(folder):
     lines = ["@echo off", "if exist RESULT.LOG del RESULT.LOG"]
     for name, data in cases.items():
         (folder / (name + ".BAD")).write_bytes(data)
-        lines += [r"R:\BIN\ZRDXBIND -y " + name + ".BAD "
+        lines += [r"R:\BIN\ZBIND -y " + name + ".BAD "
                   + name + ".EXE",
                   "if errorlevel 1 if not errorlevel 2 echo "
                   + name + " OK >> RESULT.LOG",

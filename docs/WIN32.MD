@@ -1,358 +1,108 @@
-# Win32 console layer for ZRDX (investigation, task 174)
+# Win32 Console Layer for ZRDX
 
-Status: stages 1 and 2 (tasks 178-188) done; stage 4 (MSVCRT.DLL,
-docs/MSVCRT.MD) started with task 189.
+## 1. Overview and Architecture
 
-## Goal
+ZRDX executes standard 32-bit Win32 console PE32 executables (`IMAGE_SUBSYSTEM_WINDOWS_CUI`) on DOS/DPMI under both `stub-pmx.exe` (bound executables, single-hop split `MZ` stub + `PE32` image) and `zrdxdpmi.exe` (unbound executables).
 
-Run console Win32 .exe files (PE32, subsystem console) under
-zrdxdpmi.exe and stub-pmx.exe. The PE loader, imports by name,
-forwarders and DllMain exist (docs/PEABI.MD). Missing are the
-DLLs the programs import.
+The Win32 runtime consists of clean-room PE32 DLLs in `win32/*.C` and `win32/*.ASM`, compiled with Open Watcom (`wcc386 -zq -ox -s -ecc -fpi87 -bt=nt`) and NASM (`nasm -f obj`), and linked with `wlink` (`option nodefaultlibs`) without Watcom's own C runtime. Shared 32-bit dword-aligned memory and string primitives (`memcpy`, `memmove`, `memset`, `memcmp`, `memchr`, `str*`, `wcs*`, `Rtl*Memory`, `lstr*`) reside in `win32/MEMSTR.ASM`. Exported API functions use `__stdcall` (`WINAPI` in `win32/w32.h`) and are exported under undecorated Win32 names (for example, `export ExitProcess='_ExitProcess@4'`). Every DLL embeds `W32_ANCHOR` so `wlink` retains a `.reloc` section for base relocation.
 
-## Clean room rule
+Beneath the Win32 ABI, the DLLs call the ring-3 `ZRDX` vendor service ([`docs/SDK.MD`](SDK.MD)) via `INT 2Fh AX=168Ah`, DPMI services (`INT 31h`), and protected-mode DOS services (`INT 21h`). For static imports, export forwarders, and `LoadLibrary` calls, the ZRDX PE loader searches `.ZLL` before `.DLL` ([`docs/ZLL.MD`](ZLL.MD)), allowing ZRDX runtime libraries (`KERNEL32.ZLL`, `KERNELBA.ZLL`, `MSVCRT.ZLL`, `UCRTBASE.ZLL`, `USER32.ZLL`, `NTDLL.ZLL`, `ADVAPI32.ZLL`, `SHELL32.ZLL`) to sit alongside a dual-platform `.EXE` without shadowing Windows `System32` DLLs.
 
-KERNEL32.DLL, USER32.DLL and MSVCRT.DLL are written from the
-public API documentation (function names, arguments, results,
-error codes) and from black-box tests of our own. Not allowed:
-reading or copying code, headers or tables of Windows, ReactOS,
-Wine, MinGW or other implementations; disassembly of Microsoft
-binaries. Allowed sources are listed in docs/CLEANRM.MD (to be
-created with the first stage) and every export gets a test.
+## 2. Clean-Room Implementation Policy
 
-## Measured need (Open Watcom hello world)
+All headers, structures, constants, and implementations in `win32/` are authored from scratch against publicly documented Win32 ABI contracts (calling conventions, structure layouts, error codes, and black-box behavior tested on Windows) without copying code, headers, or tables from Microsoft SDKs, MinGW-w64, Wine, or ReactOS sources, and without linking third-party CRT libraries.
 
-`wcl386 -zq -bt=nt -l=nt W.C` (puts("hello")) gives a 23 KB PE
-that imports 32 functions:
+## 3. Shipped Win32 System DLLs
 
-- USER32: CharUpperA.
-- KERNEL32 (31): CloseHandle CreateEventA CreateFileA
-  ExitProcess FlushFileBuffers GetACP GetCPInfo GetCommandLineA
-  GetCommandLineW GetCurrentThreadId GetFileType GetLastError
-  GetModuleFileNameA GetModuleFileNameW GetModuleHandleA GetOEMCP
-  GetProcAddress GetStdHandle GetVersion LoadLibraryA
-  MultiByteToWideChar SetConsoleCtrlHandler
-  SetEnvironmentVariableA SetFilePointer SetStdHandle
-  SetUnhandledExceptionFilter UnhandledExceptionFilter
-  VirtualAlloc VirtualFree VirtualQuery WriteFile.
+| DLL | Exports | Link File | Scope |
+|---|---|---|---|
+| `KERNEL32.DLL` | 167 | `win32/KERNEL32.LNK` | Process, modules, command line, environment, memory/heaps, file/directory/LFN/volume I/O, console, codepages/UTF-8/UTF-16, TEB/TLS, SEH/`RtlUnwind`, and PIT high-resolution timing. |
+| `KERNELBA.DLL` | 167 | Generated (`win32/GENFWD.PY`) | Code-less PE forwarder DLL (internal DLL name `KERNELBASE.DLL`); every export forwards to `KERNEL32.<Name>`. Uses 8.3 filename `KERNELBA.DLL` so non-LFN DOS opens succeed. |
+| `MSVCRT.DLL` | 368 | `win32/MSVCRT.LNK` (`@CRTCOM.LNK`) | C89/C99/Win32 CRT: memory, buffered stdio, formatted I/O (`printf`/`scanf` and wide `wprintf`/`wscanf`), string/wchar/ctype, 387 FPU math (`CRTM.ASM` + `CRTMATH.C`), `setjmp`/`longjmp` (`CRTJMP.ASM`), software signals, narrow and wide filesystem helpers (`CRTWFS.C`), environment, time, and `%COMSPEC% /C` `system`/`_wsystem`. |
+| `UCRTBASE.DLL` | 393 | `win32/UCRTBASE.LNK` | All 368 `CRTCOM.LNK` exports plus 25 Universal CRT exports (`__stdio_common_*`, `__acrt_iob_func`, `_configure_narrow_argv`, `_initialize_narrow_environment`, `_get_initial_narrow_environment`, `_crt_atexit`, `*_onexit_table`, `_seh_filter_exe`, `_set_app_type`, `_set_fmode`/`_get_fmode`, `_set_new_mode`, `_get_narrow_winmain_command_line`, `__p__acmdln`, `_controlfp_s`, `_invalid_parameter_*`, `terminate`). Imports from `api-ms-win-crt-*.dll` are redirected to `UCRTBASE.DLL` by the ZRDX PE loader (`src/pereg.asm`). |
+| `USER32.DLL` | 37 | `win32/USER32.LNK` | `CharUpper*`/`CharLower*`/`IsChar*`/`CharNextA`/`CharPrevA` (backed by `KERNEL32`), `wsprintfA/W` and `wvsprintfA/W` (1024-char limit), console `MessageBoxA/W` and `MessageBoxExA/W`, `GetKeyState`/`GetAsyncKeyState`, `GetSystemMetrics`, and `CharToOem*`/`OemToChar*`. |
+| `NTDLL.DLL` | 11 | `win32/NTDLL.LNK` | `RtlUnwind`, `RtlGetLastWin32Error`, `RtlSetLastWin32Error`, `RtlFillMemory`, `RtlZeroMemory`, `RtlMoveMemory`, `RtlAllocateHeap`, `RtlFreeHeap`, `RtlReAllocateHeap`, `RtlGetVersion`, `NtTerminateProcess`. |
+| `ADVAPI32.DLL` | 10 | `win32/ADVAPI32.LNK` | `GetUserNameA`, `GetUserNameW`, `RegOpenKeyExA`, `RegOpenKeyExW`, `RegQueryValueExA`, `RegQueryValueExW`, `RegCloseKey`, `OpenProcessToken`, `GetTokenInformation`, `SystemFunction036` (`RtlGenRandom`). |
+| `SHELL32.DLL` | 6 | `win32/SHELL32.LNK` | `CommandLineToArgvW`, `SHGetFolderPathA`, `SHGetFolderPathW`, `SHGetSpecialFolderPathA`, `ShellExecuteA`, `ShellExecuteW`. |
 
-The Watcom start-up does not use FS:[0] (no SEH chain), no TLS
-directory and no threads. MSVC and MinGW programs need more: the
-TEB at FS:[0..30h], SEH frames, TLS, MSVCRT.DLL or the UCRT
-forwarders (api-ms-win-crt-*).
+Implementation notes for the auxiliary DLLs:
+- `NTDLL.DLL` (`win32/NTDLL.C`): `RtlGetVersion` reports `10.0.10240` for both `OSVERSIONINFOW` (276 bytes) and `OSVERSIONINFOEXW` (284 bytes); `NtTerminateProcess` terminates only the current process (`NULL` or `-1`).
+- `ADVAPI32.DLL` (`win32/ADVAPI32.C`): `GetUserNameA/W` returns `%USERNAME%` or `"user"`; registry calls return `ERROR_FILE_NOT_FOUND` (`2`) cleanly (`RegCloseKey` returns `ERROR_SUCCESS`); token calls fail with `ERROR_ACCESS_DENIED` (`5`); `SystemFunction036` uses a xorshift PRNG seeded from `GetTickCount()`.
+- `SHELL32.DLL` (`win32/SHELL32.C`): `CommandLineToArgvW` implements standard quote/backslash rules (falling back to `GetModuleFileNameW` on an empty command line) in one `LocalAlloc` block; folder calls map recognized CSIDLs to `GetCurrentDirectoryA` and return `E_INVALIDARG` otherwise; `ShellExecuteA/W` returns `SE_ERR_FNF` (`2`).
 
-## Design decisions
+## 4. Module Loading, Forwarders, and `GetModuleFileName` / `GetCommandLine`
 
-1. Language: C89 compiled by Open Watcom (-s, nodefaultlibs, no
-   C runtime), a little NASM. Recipe: docs/SDK.MD, tests/pe/c.
-2. Calling convention: Win32 is stdcall (callee pops). DLL
-   functions use __stdcall and are exported under the plain
-   name (wlink: export ExitProcess=_ExitProcess@4).
-3. DOS under the DLL: INT 21h from the flat client (the extender
-   translates buffers); file calls use the LFN functions first
-   (716Ch) like the loader. A HANDLE is (DOS handle + 1) * 4;
-   GetStdHandle gives 4, 8, 12 for input, output, error.
-4. Memory: VirtualAlloc/Free/Query and Heap* sit on DPMI 0501h/
-   0502h blocks plus a chunked small-record allocator (no big
-   static arrays, no leaks at exit, PEExit detaches the DLL).
-5. Process: ExitProcess = DLL detach is done by PEExit, then INT
-   21h 4Ch. GetProcAddress/LoadLibraryA map to the vendor API
-   (ZrdxInit in DllMain).
-6. Threads: one thread; GetCurrentThreadId returns 1,
-   CreateThread fails with a documented error.
-7. TEB/PEB (task 204): K32TEB.C builds one page behind a DPMI
-   selector: TEB at +0 (chain 0, stack base 4, limit 8, Self
-   18h, PID 20h, TID 24h, static TLS 2Ch, PEB 30h, last error
-   34h, TlsAlloc slots 0-63 at E10h, the others via F94h),
-   PEB at +1000h (image base 8, process heap 18h, OS version
-   A4h-ACh). FS reaches the program through vendor function 8
-   (docs/PEABI.MD). Stack base: page-aligned top near DllMain;
-   limit: SizeOfStackReserve of the image.
-8. Exceptions (task 205): K32EXC.C and K32EXA.ASM. KERNEL32
-   hooks DPMI exceptions 0 4 5 6 12 13 14 16 17 (0203h; the old
-   handlers return at exit). A stub runs on the host stack and
-   builds
-   a CONTEXT (x86 layout, 2CCh bytes) on the faulting stack,
-   points the frame at w32_dispatch and returns, so SEH handlers
-   run on the program stack (like KiUserExceptionDispatcher).
-   w32_dispatch fills an EXCEPTION_RECORD (NT status of the
-   exception), walks the FS:[0] chain (frames must be aligned,
-   ascending, below the stack base) and calls each handler
-   (cdecl: record, frame, context, dispatcher context). Result 0
-   resumes from the possibly edited CONTEXT (w32_resume); a
-   noncontinuable record raises C0000025h. No frame handles it:
-   UnhandledExceptionFilter (the user filter, else 1); -1
-   resumes, else the process ends with the status (low byte)
-   and a message.
-   RaiseException walks the chain without a CPU exception.
-   Limits: access violation parameters are 0 (the DPMI frame has
-   no CR2), the stubs assume DS and ES are flat, INT 1 and 3
-   stay with the debugger, a stack overflow cannot be handled.
-   The x87 state is saved with FNSAVE into FloatSave and
-   restored by the resume (control word, status, registers).
-10. Static TLS (tasks 207-209): the loader builds the block of
-    every module with a TLS directory (EXE and DLLs) and calls the
-    TLS callbacks (docs/PEABI.MD); KERNEL32 only stores the
-    loader table (vendor function 9) in FS:[2Ch]. Tests TTLS
-    (EXE) and TTLD (DLL) add the directory with ADDTLS.C.
-11. Compatibility (task 184): the Win32 tools of the supplied
-    compiler (CC32W, LINK32W, LIB32W, only KERNEL32 imports) run
-    unchanged. With ZRDX_CCDIR set CHECK.PY compiles and links
-    CCRET.C (exit code 7) and CCPRN.C (printf) with them, runs
-    both results and lists libraries (tests/win32/CCRUN.BAT).
-    Other programs measured but not targeted: see the history.
-12. USER32 (task 210): wsprintf and wvsprintf A/W (U32FMT.C;
-    1024 character limit, wide to ANSI is truncation), MessageBox
-    and MessageBoxEx A/W print "[caption] text" on stdout and
-    return the first button, GetKeyState/GetAsyncKeyState return
-    0, GetSystemMetrics knows SM_CXSCREEN 640 and SM_CYSCREEN
-    400, CharToOem/OemToChar convert through the code pages.
-13. KERNELBASE.DLL (task 211): wlink cannot write PE
-    forwarders, so win32/GENFWD.PY writes a code-less DLL whose
-    exports forward "KERNEL32.name" (source: the export list of
-    KERNEL32.LNK; output: win32/KERNELBA.DLL, installed as
-    KERNELBASE.DLL). Without LFN (DOS 6.22, "ver set 6.22" and
-    lfn=false in DOSBox-X) DOS cuts the long name in the plain
-    open to KERNELBA.DLL, so the 8.3 file is enough; a missing
-    DLL stops with "ZRDX loader error: can't open PE DLL:
-    KERNELBASE.DLL". Test: tests/win32/TKBS.C (also run
-    without LFN by tests/win32/RUN.BAT, logs TKBN.LOG, TKBM.LOG).
-14. NTDLL.DLL (task 212, NTDLL.C): RtlUnwind, Rtl(Get|Set)
-    LastWin32Error, RtlFill/Zero/MoveMemory, Rtl(Allocate|Free|
-    ReAllocate)Heap over KERNEL32, RtlGetVersion (10.0.10240, the
-    EXW form too) and NtTerminateProcess (own process only).
-    Test: tests/win32/TNTD.C (imports by TNTD.LNK).
-15. ADVAPI32.DLL (task 213, ADVAPI32.C): GetUserName A/W
-    (USERNAME or "user"), RegOpenKeyEx and RegQueryValueEx A/W
-    (no registry: error 2), RegCloseKey, OpenProcessToken and
-    GetTokenInformation (access denied) and SystemFunction036
-    (RtlGenRandom, xorshift from the tick count). Test: TADV.C.
-16. SHELL32.DLL (task 214, SHELL32.C): CommandLineToArgvW
-    (documented quote and backslash rules, empty line gives the
-    program path, one LocalAlloc block), SHGetFolderPath A/W and
-    SHGetSpecialFolderPathA (the usual CSIDLs give the current
-    directory, others E_INVALIDARG), ShellExecute A/W (always 2).
-    Test: TSHL.C.
-9. RtlUnwind (task 206, KERNEL32 export): calls the handler of
-   every frame below the target (all for NULL) with EH_UNWINDING
-   (and EH_EXIT_UNWIND for NULL), record NULL -> status
-   C0000027h, unlinks each frame from FS:[0]; the target stays
-   the head. Disposition 3 (collided) continues at the frame the
-   handler stored in the dispatcher context. A target that is
-   not in the chain raises C0000029h. A handler that handles an
-   exception calls RtlUnwind and then jumps into its code, as
-   MSVC does; nothing else in the dispatcher is needed.
+- **Module handles**: `GetModuleHandleA(NULL)` returns the main `.EXE` image base (`zrdx_pinfo`, vendor function 6). Named modules resolve to their ZRDX module handles (mapped to the main image base when querying the main `.EXE`). `LoadLibraryA`, `GetModuleHandleA`, `GetProcAddress` (by symbol name or 16-bit ordinal `< 10000h`, resolving export forwarder chains up to 8 hops in `src/peexp.asm`), and `FreeLibrary` delegate to the `ZRDX` vendor API. Module names without an extension default to `.DLL` (with `.ZLL` searched first).
+- **`GetModuleFileNameA/W`** (`win32/KERNEL32.C`): queries the main `.EXE` path via vendor function 6 and expands it to canonical long filename form via `INT 21h AX=7160h CL=2` when an LFN provider is active, falling back to `7160h`/`6000h` `CL=0` and then the raw DOS environment path.
+- **`GetCommandLineA/W`** (`win32/KERNEL32.C`): `buildcmd()` combines the executable path with the PSP command tail (`PSP:80h`/`81h`), **enclosing the executable path in double quotes (`"..."`) whenever it contains spaces or tabs**, matching Win32 `CommandLineToArgvW` and MinGW CRT `argv[0]` parsing.
 
-## Stages
+## 5. Memory, `VirtualAlloc`, and Process Heaps
 
-1. KERNEL32 skeleton and the 31 functions above, USER32
-   CharUpperA; own Win32 test exes built with Open Watcom
-   (-bt=nt, no CRT first). Acceptance: W.EXE prints hello.
-2. KERNEL32 breadth: files and directories (LFN), environment,
-   time, code pages, console modes, heap, TLS API; tests per
-   export.
-3. USER32 subset (CharUpper/Lower, wsprintfA, MessageBoxA as
-   text, GetKeyState, GetSystemMetrics) and the small DLLs
-   (NTDLL, KERNELBASE forwarders, ADVAPI32, SHELL32 subset).
-4. MSVCRT.DLL: own C runtime subset (stdio, string, memory,
-   process start-up exports such as __getmainargs, _initterm,
-   __set_app_type), then the api-ms-win-crt-* forwarders to a
-   UCRTBASE.DLL. Tests: Watcom exes that import MSVCRT through
-   own import directives.
-5. TEB/PEB and SEH: an FS selector with a TEB, exception frames
-   from DPMI exceptions to EXCEPTION_RECORD, RtlUnwind. Needed
-   for MSVC/MinGW binaries only.
-6. Compatibility: third-party console programs, measured and
-   listed in docs/WIN32.MD.
+- **`VirtualAlloc` / `VirtualFree` / `VirtualQuery` / `VirtualProtect`** (`win32/K32MEM.C`): backed by zero-filled DPMI `0501h`/`0502h` allocations tracked in 8 KB record chunks (`680` records per chunk) and released on `DLL_PROCESS_DETACH`. Addresses outside tracked blocks are reported by `VirtualQuery` as committed `PAGE_READWRITE` (`4`) memory. `VirtualProtect` reports old protection `4` and fails with `ERROR_INVALID_PARAMETER` (`87`) if `lpflOldProtect` is `NULL`.
+- **Heaps and `Global*` / `Local*`** (`win32/K32HEAP.C`): `HeapCreate`, `HeapDestroy`, `HeapAlloc`, `HeapFree`, `HeapReAlloc`, `HeapSize`, `GetProcessHeap`, `HeapValidate`, `HeapCompact`, `HeapLock`, `HeapUnlock`, and `HeapSetInformation` manage DPMI segments (minimum 64 KB) divided into 16-byte-header blocks with an `O(1)` doubly-linked free list, two-way physical neighbor coalescing, and in-place `HeapReAlloc`. `Global*` and `Local*` allocate fixed blocks from the process heap (`GMEM_MOVEABLE` returns a fixed block whose handle is its address). All heap segments are freed at detach.
+- **System/process info** (`win32/K32PROC.C`): `GetCurrentProcess` returns `-1`, `GetCurrentProcessId` returns the PSP selector (`INT 21h AH=62h`), `GetCurrentThreadId` returns `1`, and `GlobalMemoryStatus` populates all fields from DPMI `0500h` largest free block.
 
-## Risks and open points
+## 6. TEB (`FS`), Static `.tls` Directory, and Dynamic `TlsAlloc`
 
-- No MSVC or MinGW compiler here: stages 4-6 are tested with
-  Watcom-built programs and, if the user supplies them, real
-  third-party binaries.
-- Size: each DLL image takes extended memory only; DOS memory
-  is unchanged. The loader paths (EText, IEText) may need
-  small fixes found by real binaries.
-- Clean room discipline: the author works from documentation
-  only; tests encode documented behaviour.
+- **TEB and PEB** (`win32/K32TEB.C`): allocates an 8 KB DPMI block (TEB at `+0`, PEB at `+1000h`) and creates a data descriptor via DPMI `0000h`/`0007h`/`0008h`/`0009h`. `W32Main` passes this selector to vendor function 8 (`ZrdxSetFS`) so `FS` selects the TEB on entry to `DllMain` and the main PE entry point.
+  - TEB layout: SEH chain (`+00h`, initialized to `-1`), stack base (`+04h`, page-aligned stack top), stack limit (`+08h`, from `SizeOfStackReserve` or 1 MB default), Self (`+18h`), PID (`+20h`), TID (`+24h` = 1), static TLS array (`+2Ch`), PEB pointer (`+30h`), `LastErrorValue` (`+34h`), inline TLS slots `0..63` (`+E10h`), and expansion pointer (`+F94h`).
+  - PEB layout: `ImageBaseAddress` (`+08h`), `ProcessHeap` (`+18h`), OS version `10.0.10240` (`+A4h`..`+ACh`).
+- **Static `.tls` directory**: for every module (`EXE` or `DLL`) with a TLS directory, the ZRDX loader allocates a zeroed/raw-initialized DPMI block, records it in the 1024-entry table returned by vendor function 9 (`ZrdxTlsTable`, stored in `FS:[2Ch]`), writes `AddressOfIndex`, and invokes TLS callbacks before the main entry point and at exit.
+- **Dynamic TLS** (`win32/K32TLS.C`): `TlsAlloc`, `TlsFree`, `TlsGetValue`, and `TlsSetValue` provide `1088` slots (`0..63` in TEB, `64..1087` in a DPMI expansion block).
 
-## Stage 1 result (tasks 178 and 179)
+## 7. Structured Exception Handling (SEH) and CPU Faults
 
-KERNEL32.DLL (win32/KERNEL32.C, K32FILE.C, K32MEM.C, K32OBJ.C,
-K32STR.C) exports 34 functions and USER32.DLL one. The plain
-Open Watcom hello world (tests/win32/W.C, with the C runtime)
-prints hello under zrdxdpmi.exe and bound to stub-pmx.exe;
-tests/win32/TAPI.C checks every export (about 90 checks), T1
-and T2 are smaller probes.
+- **DPMI fault hooks** (`win32/K32EXC.C`, `win32/K32EXA.ASM`): `w32_excinit()` records existing handlers via DPMI `0202h` and installs stubs via `0203h` (restored on detach) for vectors `00h` (`#DE` -> `0xC0000094`), `04h` (`#OF` -> `0xC0000095`), `05h` (`#BR` -> `0xC000008C`), `06h` (`#UD` -> `0xC000001D`), `0Ch` (`#SS` -> `0xC00000FD`), `0Dh` (`#GP` -> `0xC0000005`), `0Eh` (`#PF` -> `0xC0000005`), `10h` (`#MF` -> `0xC0000090`), and `11h` (`#AC` -> `0x80000002`).
+- **`stub-pmx.exe` vs `zrdxdpmi.exe` exception stack frame**: whereas `zrdxdpmi.exe` delivers CPU exceptions on a separate locked stack, `stub-pmx.exe` pushes the 32-byte DPMI exception frame onto the faulting client stack (`ss == [ebp + 64]`). `excom` (`win32/K32EXA.ASM`) checks `ss == [ebp + 64]` with `esp < [ebp + 60]` and places the synthetic Win32 `CONTEXT` (`0x2CC` bytes, including `FNSAVE` x87 state) and `EXCEPTION_RECORD` below active `esp`, then points the exception return frame at `w32_dispatch` on the faulting stack.
+- **Dispatch, `RtlUnwind`, and termination**: `w32_dispatch` and `RaiseException` walk the `FS:[0]` SEH chain. A handler returning `0` (`ExceptionContinueExecution`) resumes via `w32_resume` (`FRSTOR` + register restore). If no frame handles the exception, `UnhandledExceptionFilter` invokes any registered user filter (`SetUnhandledExceptionFilter`); any result other than `-1` prints `Unhandled exception XXXXXXXX at XXXXXXXX` and exits via `ExitProcess(code)` (running `DLL_PROCESS_DETACH` on all loaded modules). `RtlUnwind` invokes handlers below `TargetFrame` (all frames for `NULL`) with `EH_UNWINDING` (`0x2`, plus `EH_EXIT_UNWIND` `0x4` for `NULL`) and unlinks them from `FS:[0]`. `MSVCRT`/`UCRTBASE` software `signal`/`raise` (`win32/CRTSIG.C`) handles `SIGINT`, `SIGILL`, `SIGFPE`, `SIGSEGV`, `SIGTERM`, `SIGBREAK`, and `SIGABRT`.
+- **Limits**: `CR2` fault addresses are not exposed in DPMI exception frames (`ExceptionInformation` parameters remain `0`), stubs assume flat `DS`/`ES`, `INT 1`/`INT 3` remain with the debugger, and stack overflows (`#SS`) cannot be recovered on an exhausted stack.
 
-Decisions found on the way (problem, choice):
+## 8. Files, Long Filenames (LFN), Directories, and Volumes
 
-- Entry state. The DOS extender convention ES = PSP selector
-  crashed every string instruction of the C runtime. The PE
-  start-up now sets ES = DS (Starter, PEMAX only), as Win32 does.
-- INT 2Fh 168Ah returns the entry selector in ES. The ZRDXAPI
-  wrappers (H and INC) now save and restore ES.
-- DllMain is stdcall in Win32. The loader called it through a
-  trampoline that assumed cdecl. The trampoline is now a far jump
-  to PEDllRet, which reloads ESP; both conventions work.
-- Program information. The vendor entry got function 6
-  (ProgramInfo: main program path, image base, module handle)
-  and 7 (Exit: detach all DLLs, then end the program). KERNEL32
-  cannot free its own image while it runs, so ExitProcess asks
-  the extender to do the detach and the DOS exit.
-- HMODULE: the main program is its image base (GetModuleHandle
-  (NULL) points to the MZ header); other modules are the ZRDX
-  module handles. DllMain gets the module handle as hinstDLL.
-- A name without extension in LoadLibrary/GetModuleHandle gets
-  ".DLL", as the API does.
-- Handles: file handle = 4 * (DOS handle + 1), kernel objects
-  (events) 10000h and up; ReadFile/WriteFile work in pieces of
-  4 KB over INT 21h.
-- VirtualAlloc: DPMI blocks, zero filled, tracked in chunks of
-  records, freed at detach; addresses outside our blocks are
-  reported as committed read/write memory (stack, images).
-- Code pages: GetACP is 1252, GetOEMCP is the DOS code page; all
-  single byte pages map bytes to the same code point (Latin-1),
-  UTF-8 is decoded. A real mapping table is a stage 2 item.
-- GetModuleFileName: the path as the loader got it, completed by
-  the DOS true name when DOS can do it; modules other than the
-  main program are not supported yet.
-- Build: wlink drops the relocation table of a DLL with no fixup
-  (the loader cannot place it): W32_ANCHOR. A function called
-  DllMain makes Watcom reference __DLLstart_; the entry point is
-  called W32Main. Errors of wcc386 go to stderr: BUILD.BAT uses
-  -fr= files and reports a missing DLL. -dW32TRACE builds a DLL
-  that prints each function name (W32T) for debugging.
+- **Handles and 32-bit file I/O** (`win32/K32FILE.C`): DOS file handles map to `4 * (dos_handle + 1)` (standard handles `0/1/2` are `4`, `8`, `12`); kernel event handles start at `0x10000`. `ReadFile` and `WriteFile` pass 32-bit transfer sizes directly to ZRDX's protected-mode `INT 21h AH=3Fh`/`40h` translator (`ReadWriteFile` in `src/extende2.asm`). `CreateFileA` maps `CONIN$` and `CONOUT$` to `CON`.
+- **LFN-first with automatic 8.3 fallback** (`win32/K32FILE.C`, `win32/K32FS.C`, `win32/K32FIND.C`): every path, directory, attribute, and search call tries `INT 21h 71xxh` (`716Ch`, `7139h`, `713Ah`, `713Bh`, `7141h`, `7143h`, `7147h`, `714Eh`/`714Fh`, `7156h`, `7160h`) and falls back automatically to classic 8.3 DOS functions (`6C00h`, `39h`, `3Ah`, `3Bh`, `41h`, `43h`, `47h`, `4Eh`/`4Fh`, `56h`, `6000h`) when the LFN API returns `AX=7100h` (`w32_dos2`). Wide Win32 calls (`CreateFileW`, `GetFileAttributesW`, `SetFileAttributesW`, `FindFirstFileW`, `FindNextFileW`) and CRT wide filesystem functions (`_wchdir`, `_wgetcwd`, `_wgetdcwd`, `_wfullpath`, `_wmkdir`, `_wrmdir`, `_wremove`/`_wunlink`, `_wrename`, `_wstat`/`_stat`, `_wutime`/`_utime` in `win32/CRTWFS.C`) convert UTF-16 paths via `WideCharToMultiByte` / `MultiByteToWideChar`.
+- **Handle info, timestamps, sizes, and volumes**:
+  - `GetFileInformationByHandle` uses `INT 21h AX=71A6h` with `5700h` + `GetFileSize` fallback and rejects character devices.
+  - `FileTimeToLocalFileTime` performs an identity copy (single-timezone DOS); `FileTimeToDosDateTime` enforces the 1980-2107 range with 2-second FAT ceiling rounding matching Win32.
+  - `GetDiskFreeSpaceExA` uses FAT32 `INT 21h AX=7303h` via DPMI `0100h`/`0300h` with `INT 21h AH=36h` fallback.
+  - `MSVCRT`/`UCRTBASE` `_chsize` truncates via `SetEndOfFile` and zero-extends via `WriteFile`.
 
-## Environment, time, process (task 185)
+## 9. Console, Text Codepages, and `USER32` Helpers
 
-KERNEL32.DLL has 58 exports now (K32ENV.C, K32TIME.C, K32PROC.C
-added); tests/win32/TPROC.C checks each new one.
+- **Console** (`win32/K32CON.C`): identifies console handles via `INT 21h AX=4400h` (character device bit `0x80`); redirected file handles fail `GetConsoleMode` with `ERROR_INVALID_HANDLE` (`6`). `GetConsoleScreenBufferInfo` reads dimensions and cursor position from the BIOS Data Area (`0040:004A`, `0050`, `0084`); `SetConsoleCursorPosition` invokes `INT 10h AH=02h`. Console modes, attributes, and codepages are stored per handle/direction; `WriteConsoleW` and `ReadConsoleW` convert through `GetConsoleOutputCP()` and `GetConsoleCP()`.
+- **Codepages and text mapping** (`win32/K32CP.C`, `win32/K32TXT.C`): `K32CP.C` provides upper-half Unicode tables for 14 single-byte codepages (`437`, `850`, `852`, `858`, `866`, `1250`-`1258`) alongside Latin-1 (`28591`) and UTF-8 (`65001`). `GetACP()` returns `1252`, and `GetOEMCP()` queries the active DOS codepage. `K32TXT.C` implements code-point case folding and `CT_CTYPE1` character classification for ASCII, Latin-1, Latin Extended-A, Greek, and Cyrillic (`GetStringTypeA/W`, `LCMapStringA/W`, `CompareStringA/W`, `lstr*`).
+- **`USER32` helpers** (`win32/USER32.C`, `win32/U32FMT.C`, `win32/U32MISC.C`): `CharUpper*`/`CharLower*`/`IsChar*` import `KERNEL32` text mapping; `wsprintfA/W` and `wvsprintfA/W` format up to 1024 characters; `MessageBoxA/W` and `MessageBoxExA/W` write `[caption] text` to `STD_OUTPUT_HANDLE` and return the default button ID; `GetKeyState`/`GetAsyncKeyState` return `0`; `GetSystemMetrics` returns `640` (`SM_CXSCREEN`) and `400` (`SM_CYSCREEN`).
 
-- Environment: the DOS block (PSP:2Ch) is copied at first use
-  into one block "A=B\0C=D\0\0" of any size (limit 64 KB); every
-  Set builds a new block. GetEnvironmentStrings returns a copy
-  (VirtualAlloc), Free releases it. The W functions narrow to
-  the low byte of each character.
-- Time: DOS date and time (centiseconds -> milliseconds); system
-  time = local time (no zone). FILETIME conversions use 16-bit
-  limb arithmetic, because the 64-bit helpers of a C runtime are
-  not linked. GetTickCount counts BIOS ticks (55 ms steps) with
-  midnight wraps; QueryPerformanceFrequency is 1193182, the
-  counter is ticks * 65536 (the PIT is not read: ring 3 port
-  access is not promised); Sleep waits on the tick count and
-  yields with INT 2Fh 1680h.
-- Process: GetCurrentProcess is -1; GetCurrentProcessId is the
-  PSP selector; TerminateProcess ends only the own process.
-  GlobalMemoryStatus reports the DPMI largest free block in all
-  fields.
+## 10. Environment Variables and Child Command Execution (`system` / `_wsystem`)
 
-## Heap, memory, TLS, sync (task 186)
+- **Environment block** (`win32/K32ENV.C`): copies the DOS PSP environment block (`PSP:2Ch`) at first access into an expandable `"A=B\0C=D\0\0"` table, rebuilding on `SetEnvironmentVariableA/W` and returning `VirtualAlloc` copies from `GetEnvironmentStringsA/W`. `MSVCRT`/`UCRTBASE` (`win32/CRTLIB.C`) provide `getenv`, `_wgetenv`, and `_putenv`.
+- **Child commands** (`win32/CRTLIB.C`): `system(NULL)` and `_wsystem(NULL)` probe `%COMSPEC%` via `GetFileAttributesA` (falling back to `C:\COMMAND.COM`). `system(cmd)` and `_wsystem(wcmd)` flush CRT streams, serialize the current Win32 environment into a low-memory DOS paragraph block (`DPMI 0100h`), execute `%COMSPEC% /C <cmd>` via `DPMI 0300h` `INT 21h AX=4B00h`, and return the child DOS exit code from `INT 21h AH=4Dh`.
 
-KERNEL32.DLL has 96 exports (K32HEAP.C, K32TLS.C, events in
-K32OBJ.C); tests/win32/TMEM.C checks each new one.
+## 11. Timers and High-Resolution Performance Counter
 
-- Heaps: a heap is a list of segments (DPMI blocks, at least
-  64 KB); blocks have a 16 byte header (size, used or free
-  mark) and are split and merged when needed. The heap handle
-  is the address of the heap record. Everything is released at
-  detach. HeapReAlloc grows in place when the next block is free.
-- Global and Local memory: fixed blocks of the process heap
-  (GMEM_MOVEABLE gives a fixed block, the handle is the address;
-  GlobalLock returns it). Local* are the same functions under
-  another export name.
-- TLS: 1088 slots in one block, one thread. Critical sections
-  and Interlocked functions are the plain single thread forms.
-- Events: SetEvent, ResetEvent and WaitForSingleObject on events.
-  A wait that no other thread could end returns WAIT_TIMEOUT
-  after the time-out; with INFINITE it fails at once with
-  WAIT_FAILED (error 1359) instead of hanging.
+Implemented in `win32/K32TIME.C`:
+- **`QueryPerformanceFrequency`** reports the 8254 PIT oscillator rate (`1,193,182` Hz).
+- **`QueryPerformanceCounter`** reads the BDA tick counter (`0040:006Ch`, with midnight rollover tracking) alongside an atomic 8254 Read-Back command (`0xC2` on `port 43h`, reading status and 16-bit counter on `port 40h`), supporting both Mode 3 square wave (`OUT` bit 7 distinguishes first vs second half-cycle) and Mode 2 rate generator. Rollover skew between BDA and PIT reads is reconciled and clamped to a static monotonic 64-bit floor so readings never step backward across `IRQ0` boundaries.
+- **`GetTickCount` and `Sleep`** derive 1-ms resolution from the `1,193,182` Hz monotonic counter (`qpc * 1000 / 1,193,182`, computed with `#DE`-safe 32-bit x86 `mul`/`div`), and `Sleep` yields timeslices via `INT 2Fh AX=1680h`.
+- **Wall-clock time**: `GetSystemTime`, `GetLocalTime`, and `GetSystemTimeAsFileTime` read DOS date/time (`INT 21h AH=2Ah`/`2Ch`) with no time-zone offset.
 
-## Files, directories, search (task 187)
+## 12. Single-Threaded Synchronization Objects
 
-KERNEL32.DLL has 116 exports (K32FS.C, K32FIND.C); TFS.C checks
-each new one, long names included (DOSBox-X with lfn on).
+- **Events** (`win32/K32OBJ.C`): `CreateEventA`, `SetEvent`, `ResetEvent`, and `WaitForSingleObject` allocate event records in `0x10000+` handle space. Waiting on an unsignaled event returns `WAIT_TIMEOUT` (`0x102`) after `Sleep(ms)`, or fails immediately with `WAIT_FAILED` (`0xFFFFFFFF`, error `1359`) when `dwMilliseconds == INFINITE` instead of deadlocking.
+- **Critical sections and interlocked ops** (`win32/K32TLS.C`): single-thread implementations of `InitializeCriticalSection`, `InitializeCriticalSectionAndSpinCount`, `EnterCriticalSection`, `TryEnterCriticalSection`, `LeaveCriticalSection`, `DeleteCriticalSection`, `InterlockedIncrement`, `InterlockedDecrement`, `InterlockedExchange`, `InterlockedExchangeAdd`, and `InterlockedCompareExchange`.
 
-- Every name call tries the LFN function (71xxh) and falls back
-  to the plain DOS function when the LFN API answers 7100h
-  (w32_dos2); FindFirstFile does the same with 714Eh and 4Eh.
-- The LFN find record has the layout of WIN32_FIND_DATAA (318
-  bytes), so the DOS answer is the Win32 structure. A find handle
-  is a pointer to a record (magic, LFN flag, DOS handle, DTA copy)
-  allocated on the process heap; FindClose frees it.
-- DOS errors map to the same Win32 numbers (2, 3, 5, 6, 18 ...),
-  except: CreateDirectory on an existing name gives 183, MoveFile
-  onto an existing name gives 183.
-- File times are DOS times (2 seconds). DOS stores the time set
-  with SetFileTime when the handle is closed, so a reader sees it
-  after the close. The creation time is the write time and the
-  access time has the date only (the plain DOS has no more).
-- Sizes are 32 bit: the high word of a size or of a distance must
-  be the sign extension, else ERROR_INVALID_PARAMETER.
-- GetCurrentDirectory returns "X:\dir" (the drive from INT 21h
-  19h); SetCurrentDirectory also changes the drive for "X:..".
+## 13. Building and Testing
 
-## Console and text (task 188)
+- **Building the DLLs**: run `win32\BUILD.BAT` (`BUILD.BAT trace` defines `-dW32TRACE` to print exported call traces) to compile all `win32/*.C` and `win32/*.ASM` modules with Open Watcom `wcc386` and `nasm`, and link them via `win32/*.LNK`. Run `python win32/GENFWD.PY win32/KERNEL32.LNK win32/KERNELBA.DLL KERNELBASE.DLL` to regenerate `KERNELBA.DLL` whenever `KERNEL32.LNK` changes. See [`docs/BUILD.MD`](BUILD.MD) for overall build details.
+- **Test suites**:
+  - `tests/CHECK.PY`: host builds and DOSBox-X Win32 regression suite (`tests/win32/*.C`).
+  - `tests/win32/TESTWFS.PY`: integration tests for wide filesystem, time, volume, and shell exports (`TWFS.C`) plus 32-bit assembly memory/string primitives, hot-path CRT/UCRT/heap/I/O regressions, and throughput micro-benchmarks (`TOPT.C`) in unbound and co-located `.ZLL`-bound modes.
+  - `tests/zll/TESTZLL.PY`: binder/config tools (`zbind`/`zconf`) and `.ZLL` -> `.DLL` search priority tests.
 
-KERNEL32.DLL has 149 exports and USER32.DLL 37 (K32CP.C, K32TXT.C,
-K32CON.C added; TTXT.C checks each new one).
+## 14. Known Limits and Host-Tooling Notes
 
-- Code pages: the upper halves of 14 single byte pages (437, 850,
-  852, 858, 866, 1250-1258) are generated into K32CP.C by GENCP.PY
-  from the Unicode Consortium mappings (source: the codec tables
-  of the Python library; bytes the mapping leaves undefined map to
-  the code point of the same value). 28591 is Latin-1, 65001 is
-  UTF-8. CP_ACP is 1252, CP_OEMCP the DOS code page.
-- WideCharToMultiByte: a character with no mapping becomes the
-  default character ('?') and sets *used; a surrogate pair counts
-  as one character in a single byte page (one '?').
-- Case mapping (w32_upper/w32_lower): ASCII, Latin-1, Latin
-  Extended-A, Greek and Cyrillic. Character classes (GetStringType
-  CT_CTYPE1) use the same rules. CompareString compares code
-  points after folding (no locale collation). USER32 imports its
-  mapping from KERNEL32 (linked with `system nt_dll`, which gives
-  the import table of a real Win32 DLL).
-- Console: a console handle is a DOS handle of a character device;
-  GetConsoleMode on a redirected handle fails with 6, as a program
-  expects when it tests for redirection. The screen size and the
-  cursor come from the BIOS data area (0040:004A, 0050, 0084).
-  Console modes and attributes are stored, not applied; the code
-  pages of the console are stored.
-- The extender translates the plain AH=60h (true name) like
-  7160h and the plain AX=6C00h (open, name in DS:SI) like 716Ch
-  (before, both failed without LFN: GetFullPathNameA and
-  CreateFileA got an untranslated pointer, so a program such as
-  ASM.EXE printed only the banner). Test: tests/win32/TNLF.C,
-  run under "ver set 6.22" with lfn=false; with ZRDX_ASMEXE set
-  CHECK.PY also assembles a file with that ASM.EXE.
-  The true name call may write 260 characters: buffers need 270
-  bytes (a 132 byte buffer corrupted the stack of
-  GetModuleFileName).
-
-## Exports for MinGW programs (after 0.53OSE)
-
-MinGW built tools (ASM.EXE, ASMLIB.EXE, TA2NASM.EXE) import
-these; TMSX.C calls each of them through the DLL.
-
-- KERNEL32 VirtualProtect: ZRDX has no page protection, so the
-  call succeeds and reports the old protection as VirtualQuery
-  shows it (PAGE_READWRITE, 4); a NULL old-protection pointer
-  fails with ERROR_INVALID_PARAMETER (87), as on Windows.
-- MSVCRT _lock and _unlock do nothing: ZRDX runs one thread (no
-  CreateThread), so nothing can contend for a CRT lock.
-- MSVCRT __p__iob returns _iob (the same array the _iob data
-  export gives); __p___mb_cur_max points to __mb_cur_max (1);
-  __lc_codepage is a data export, 0 (the C locale).
-- MSVCRT tmpnam: names TMPxxxxx made by the same builder as
-  tmpfile (a new name at each call, L_tmpnam is 9). tmpnam(NULL)
-  returns a static buffer, tmpnam(buf) writes buf. The file is
-  not created.
-- __setusermatherr moved from CRTUCRT.C to CRTMATH.C and is
-  exported by the common list (CRTCOM.LNK), so MSVCRT has it
-  too; the math functions never call a user handler.
-
-Known limit: ZRDX never sets CR4.OSFXSR, and DOSBox-X stops a
-program at the first SSE2 instruction (movq xmm0,m64 tested with
-cputype auto, pentium_iii, experimental). A MinGW program must
-be built without SSE (-mno-sse -mno-sse2) to run under ZRDX in
-DOSBox-X; ASM.EXE of 2026-11-01 has 149 SSE instructions.
+- **Single-process, single-threaded DOS model**: `CreateThread`, anonymous/named pipes, sockets, overlapped async I/O, and general `CreateProcess` beyond `%COMSPEC% /C` `system()`/`_wsystem()` are out of scope.
+- **Compiler toolchains**: Open Watcom (`wcl386 -bt=nt`), Visual C++, and 32-bit MinGW-w64 GCC are supported. Because ZRDX does not enable `CR4.OSFXSR`, SSE/SSE2 instructions fault with `0xC000001D` (`STATUS_ILLEGAL_INSTRUCTION`); compile 32-bit GCC targets with `-march=i586 -fno-math-errno -D__USE_MINGW_ANSI_STDIO=0 -Wl,--dynamicbase` (or `-mno-sse -mno-sse2`).
+- **MSYS / Git Bash path conversion with `zconf32w`**: MSYS and Git Bash rewrite leading-slash switches such as `/B0` to Windows paths; invoke `zconf32w` from `cmd.exe` or PowerShell, set `MSYS_NO_PATHCONV=1`, or double the slash (`//B0`).
+- **DOSBox-X `dynamic` / `dynamic_x86` CPU core (`FCOMI` / `FUCOMI`)**: DOSBox-X's dynamic x86 recompiler mis-evaluates P6 `FCOMI` and `FUCOMI` instructions present in prebuilt MinGW `libmingwex` math routines (such as `exp()` and `sqrt()`), whereas `core=normal` evaluates them accurately. Compiling user code with `-march=i586 -fno-math-errno` (so `sqrt()` emits 387 `FSQRT`) or linking against `MSVCRT.DLL` math exports avoids P6 `FCOMI`/`FUCOMI` instructions.
+- **Custom PIT channel 0 rates**: applications that reprogram PIT channel 0 to a non-standard reload value should restore `65536` (`0`) or maintain their own timing counter while reprogrammed.

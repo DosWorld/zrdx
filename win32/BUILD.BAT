@@ -12,7 +12,7 @@ if exist SHELL32.DLL del SHELL32.DLL
 if exist *.OBJ del *.OBJ
 if "%1"=="trace" set TR=-dW32TRACE
 if exist BUILD.LOG del BUILD.LOG
-set CF=-zq -s -ecc -fpi87 -bt=nt -i=..\sdk %TR%
+set CF=-zq -ox -s -ecc -fpi87 -bt=nt -i=..\sdk %TR%
 wcc386 %CF% -fr=KERNEL32.ERR KERNEL32.C
 if exist KERNEL32.ERR type KERNEL32.ERR >> BUILD.LOG
 wcc386 %CF% -fr=K32FILE.ERR K32FILE.C
@@ -37,6 +37,7 @@ wcc386 %CF% -fr=K32TEB.ERR K32TEB.C
 if exist K32TEB.ERR type K32TEB.ERR >> BUILD.LOG
 wcc386 %CF% -fr=K32EXC.ERR K32EXC.C
 if exist K32EXC.ERR type K32EXC.ERR >> BUILD.LOG
+nasm -f obj MEMSTR.ASM -o MEMSTR.OBJ
 nasm -f obj K32EXA.ASM -o K32EXA.OBJ
 wcc386 %CF% -fr=K32FS.ERR K32FS.C
 if exist K32FS.ERR type K32FS.ERR >> BUILD.LOG
@@ -82,6 +83,8 @@ wcc386 %CF% -fr=CRTSIG.ERR CRTSIG.C
 if exist CRTSIG.ERR type CRTSIG.ERR >> BUILD.LOG
 wcc386 %CF% -fr=CRTWCS.ERR CRTWCS.C
 if exist CRTWCS.ERR type CRTWCS.ERR >> BUILD.LOG
+wcc386 %CF% -fr=CRTWFS.ERR CRTWFS.C
+if exist CRTWFS.ERR type CRTWFS.ERR >> BUILD.LOG
 wcc386 %CF% -fr=CRTMATH.ERR CRTMATH.C
 if exist CRTMATH.ERR type CRTMATH.ERR >> BUILD.LOG
 wcc386 %CF% -fr=CRTMAIN.ERR CRTMAIN.C

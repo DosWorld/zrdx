@@ -57,15 +57,6 @@ void crt_seterr_win(DWORD e)
     }
 }
 
-void crt_copy(void *dst, const void *src, DWORD n)
-{
-    char *d = dst;
-    const char *s = src;
-
-    while (n--)
-        *d++ = *s++;
-}
-
 void *__cdecl malloc(DWORD n)
 {
     void *p = HeapAlloc(GetProcessHeap(), 0, n ? n : 1);

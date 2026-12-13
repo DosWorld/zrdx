@@ -19,6 +19,32 @@ extern BOOL WINAPI ReadFile(HANDLE, void *, DWORD, DWORD *,
 extern BOOL WINAPI WriteFile(HANDLE, const void *, DWORD,
                              DWORD *,
                              void *);
+extern int WINAPI WideCharToMultiByte(UINT, DWORD, const WORD *,
+                                      int, char *, int,
+                                      const char *, BOOL *);
+
+typedef struct RmRegs {
+    DWORD edi, esi, ebp, rsv, ebx, edx, ecx, eax;
+    WORD flags, es, ds, fs, gs, ip, cs, sp, ss;
+} RmRegs;
+
+typedef char chk_rmregs[
+    (sizeof(RmRegs) >= 50 && sizeof(RmRegs) <= 52) ? 1 : -1];
+
+extern int dpmi_rm21(RmRegs *r);
+#pragma aux dpmi_rm21 = \
+    "push es" \
+    "push ds" \
+    "pop es" \
+    "mov eax, 0300h" \
+    "mov ebx, 21h" \
+    "xor ecx, ecx" \
+    "int 31h" \
+    "pop es" \
+    "sbb eax, eax" \
+    parm [edi] \
+    value [eax] \
+    modify [ebx ecx];
 
 void w32_dos2(struct dregs *r, DWORD lfnax, DWORD plainax)
 {
@@ -117,6 +143,36 @@ BOOL WINAPI SetFileAttributesA(const char *name, DWORD attr)
     return r.cf ? dosfail(&r) : TRUE;
 }
 
+DWORD WINAPI GetFileAttributesW(const WORD *name)
+{
+    char narrow[270];
+    W32T("GetFileAttributesW");
+
+    if (name == NULL) {
+        w32_seterr(ERROR_INVALID_PARAMETER);
+        return 0xFFFFFFFFUL;
+    }
+    if (!WideCharToMultiByte(0, 0, name, -1, narrow,
+                             sizeof narrow, NULL, NULL))
+        return 0xFFFFFFFFUL;
+    return GetFileAttributesA(narrow);
+}
+
+BOOL WINAPI SetFileAttributesW(const WORD *name, DWORD attr)
+{
+    char narrow[270];
+    W32T("SetFileAttributesW");
+
+    if (name == NULL) {
+        w32_seterr(ERROR_INVALID_PARAMETER);
+        return FALSE;
+    }
+    if (!WideCharToMultiByte(0, 0, name, -1, narrow,
+                             sizeof narrow, NULL, NULL))
+        return FALSE;
+    return SetFileAttributesA(narrow, attr);
+}
+
 BOOL WINAPI DeleteFileA(const char *name)
 {
     W32T("DeleteFileA");
@@ -207,6 +263,12 @@ DWORD WINAPI GetCurrentDirectoryA(DWORD size, char *buf)
         return 0;
     }
     n = slen(path);
+    if (size == 0)
+        return n + 1;
+    if (buf == NULL) {
+        w32_seterr(ERROR_INVALID_PARAMETER);
+        return 0;
+    }
     if (n >= size)
         return n + 1;
     w32_copy(buf, path, n + 1);
@@ -256,6 +318,12 @@ DWORD WINAPI GetFullPathNameA(const char *name, DWORD size,
         return 0;
     }
     n = slen(path);
+    if (size == 0)
+        return n + 1;
+    if (buf == NULL) {
+        w32_seterr(ERROR_INVALID_PARAMETER);
+        return 0;
+    }
     if (n >= size)
         return n + 1;
     w32_copy(buf, path, n + 1);
@@ -291,8 +359,163 @@ DWORD WINAPI GetTempPathA(DWORD size, char *buf)
     if (t[n - 1] != '\\')
         t[n++] = '\\';
     t[n] = 0;
+    if (size == 0)
+        return n + 1;
+    if (buf == NULL) {
+        w32_seterr(ERROR_INVALID_PARAMETER);
+        return 0;
+    }
     if (n >= size)
         return n + 1;
     w32_copy(buf, t, n + 1);
     return n;
+}
+
+static void mul64_step(DWORD *l, DWORD m)
+{
+    DWORD m0 = m & 0xFFFF, m1 = m >> 16;
+    DWORD r[4], i, j, t;
+
+    for (i = 0; i < 4; i++)
+        r[i] = 0;
+    for (j = 0; j < 2; j++) {
+        DWORD carry = 0, mj = j ? m1 : m0;
+
+        for (i = 0; i + j < 4; i++) {
+            t = l[i] * mj + r[i + j] + carry;
+            r[i + j] = t & 0xFFFF;
+            carry = t >> 16;
+        }
+    }
+    for (i = 0; i < 4; i++)
+        l[i] = r[i];
+}
+
+static void mul64_3(DWORD a, DWORD b, DWORD c, DWORD *out)
+{
+    DWORD l[4];
+
+    l[0] = a & 0xFFFF;
+    l[1] = a >> 16;
+    l[2] = 0;
+    l[3] = 0;
+    mul64_step(l, b);
+    mul64_step(l, c);
+    out[0] = l[0] | (l[1] << 16);
+    out[1] = l[2] | (l[3] << 16);
+}
+
+BOOL WINAPI GetDiskFreeSpaceExA(const char *dir, DWORD *avail,
+                                 DWORD *total, DWORD *freeb)
+{
+    char full[270];
+    char root[4];
+    char d;
+    DWORD n, attr, spc = 0, bps = 0, ac = 0, tc = 0;
+    DWORD free64[2], tot64[2];
+    struct dregs dr;
+    RmRegs rm;
+    WORD seg, sel;
+    BYTE *low;
+    int rc, got7303 = 0;
+    W32T("GetDiskFreeSpaceExA");
+
+    if (dir == NULL) {
+        n = GetCurrentDirectoryA(sizeof full, full);
+        if (n == 0 || n >= sizeof full)
+            return FALSE;
+    } else if (dir[0] == 0) {
+        w32_seterr(3);
+        return FALSE;
+    } else {
+        n = GetFullPathNameA(dir, sizeof full, full, NULL);
+        if (n == 0 || n >= sizeof full || full[1] != ':') {
+            w32_seterr(3);
+            return FALSE;
+        }
+        while (n > 3 && (full[n - 1] == '\\' || full[n - 1] == '/'))
+            full[--n] = 0;
+        if (n > 3) {
+            attr = GetFileAttributesA(full);
+            if (attr == 0xFFFFFFFFUL || !(attr & 0x10)) {
+                w32_seterr(3);
+                return FALSE;
+            }
+        }
+    }
+    d = full[0] >= 'a' && full[0] <= 'z' ?
+        (char)(full[0] - 32) : full[0];
+    if (d < 'A' || d > 'Z') {
+        w32_seterr(3);
+        return FALSE;
+    }
+    root[0] = d;
+    root[1] = ':';
+    root[2] = '\\';
+    root[3] = 0;
+
+    w32_zero(&dr, sizeof dr);
+    dr.eax = 0x0100;
+    dr.ebx = 4;
+    dpmi31(&dr);
+    if (!dr.cf) {
+        seg = (WORD)(dr.eax & 0xFFFF);
+        sel = (WORD)(dr.edx & 0xFFFF);
+        low = (BYTE *)((DWORD)seg << 4);
+        w32_copy(low, root, 4);
+        w32_zero(low + 16, 48);
+        *(WORD *)(low + 16) = 44;
+        w32_zero(&rm, sizeof rm);
+        rm.eax = 0x7303;
+        rm.ecx = 44;
+        rm.ds = seg;
+        rm.edx = 0;
+        rm.es = seg;
+        rm.edi = 16;
+        rm.flags = 1;
+        rc = dpmi_rm21(&rm);
+        if (rc == 0 && !(rm.flags & 1)) {
+            spc = *(DWORD *)(low + 20);
+            bps = *(DWORD *)(low + 24);
+            ac = *(DWORD *)(low + 28);
+            tc = *(DWORD *)(low + 32);
+            if (spc != 0 && bps != 0)
+                got7303 = 1;
+        }
+        w32_zero(&dr, sizeof dr);
+        dr.eax = 0x0101;
+        dr.edx = sel;
+        dpmi31(&dr);
+    }
+
+    if (!got7303) {
+        w32_zero(&dr, sizeof dr);
+        dr.eax = 0x3600;
+        dr.edx = (DWORD)(d - 'A' + 1);
+        dos21(&dr);
+        if ((dr.eax & 0xFFFF) == 0xFFFF) {
+            w32_seterr(3);
+            return FALSE;
+        }
+        spc = dr.eax & 0xFFFF;
+        ac = dr.ebx & 0xFFFF;
+        bps = dr.ecx & 0xFFFF;
+        tc = dr.edx & 0xFFFF;
+    }
+
+    mul64_3(spc, bps, ac, free64);
+    mul64_3(spc, bps, tc, tot64);
+    if (avail) {
+        avail[0] = free64[0];
+        avail[1] = free64[1];
+    }
+    if (total) {
+        total[0] = tot64[0];
+        total[1] = tot64[1];
+    }
+    if (freeb) {
+        freeb[0] = free64[0];
+        freeb[1] = free64[1];
+    }
+    return TRUE;
 }

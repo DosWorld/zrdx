@@ -1,6 +1,7 @@
 system nt_dll
 name NTDLL.DLL
 file NTDLL.OBJ
+file MEMSTR.OBJ
 option nodefaultlibs
 export RtlUnwind='_NtUnwind@16'
 export RtlGetLastWin32Error='_RtlGetLastWin32Error@0'

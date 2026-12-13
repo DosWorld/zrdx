@@ -28,14 +28,36 @@ static void copy(char *d, const char *s, DWORD n)
         *d++ = *s++;
 }
 
+static BOOL valid_user_args(const void *buf, const DWORD *size)
+{
+    if (size == NULL || (*size > 0 && buf == NULL)) {
+        SetLastError(ERROR_INVALID_PARAMETER);
+        return FALSE;
+    }
+    return TRUE;
+}
+
+static BOOL user_finish(DWORD n, DWORD *size)
+{
+    BOOL ok = n <= *size;
+
+    *size = n;
+    if (!ok)
+        SetLastError(ERROR_INSUFFICIENT_BUFFER);
+    return ok;
+}
+
 /*
  * The name of the user: USERNAME or "user". *size is the buffer
  * size in characters; the result includes the zero.
  */
 BOOL WINAPI GetUserNameA(char *buf, DWORD *size)
 {
-    DWORD n = GetEnvironmentVariableA("USERNAME", buf, *size);
+    DWORD n;
 
+    if (!valid_user_args(buf, size))
+        return FALSE;
+    n = GetEnvironmentVariableA("USERNAME", buf, *size);
     if (n == 0) {
         n = 5;
         if (*size >= n)
@@ -43,13 +65,7 @@ BOOL WINAPI GetUserNameA(char *buf, DWORD *size)
     } else if (n < *size) {
         n++;
     }
-    if (n > *size) {
-        *size = n;
-        SetLastError(ERROR_INSUFFICIENT_BUFFER);
-        return FALSE;
-    }
-    *size = n;
-    return TRUE;
+    return user_finish(n, size);
 }
 
 BOOL WINAPI GetUserNameW(WORD *buf, DWORD *size)
@@ -58,8 +74,11 @@ BOOL WINAPI GetUserNameW(WORD *buf, DWORD *size)
     static const WORD name[] = {
         'U', 'S', 'E', 'R', 'N', 'A', 'M', 'E', 0
     };
-    DWORD n = GetEnvironmentVariableW(name, buf, *size), i;
+    DWORD n, i;
 
+    if (!valid_user_args(buf, size))
+        return FALSE;
+    n = GetEnvironmentVariableW(name, buf, *size);
     if (n == 0) {
         n = 5;
         if (*size >= n)
@@ -68,13 +87,7 @@ BOOL WINAPI GetUserNameW(WORD *buf, DWORD *size)
     } else if (n < *size) {
         n++;
     }
-    if (n > *size) {
-        *size = n;
-        SetLastError(ERROR_INSUFFICIENT_BUFFER);
-        return FALSE;
-    }
-    *size = n;
-    return TRUE;
+    return user_finish(n, size);
 }
 
 /* there is no registry: no key can be opened or read */
@@ -135,6 +148,8 @@ BYTE WINAPI SystemFunction036(void *buf, DWORD len)
 {
     BYTE *p = buf;
 
+    if (len > 0 && buf == NULL)
+        return 0;
     if (seed == 0)
         seed = GetTickCount() | 1;
     while (len--) {

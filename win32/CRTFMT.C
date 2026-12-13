@@ -478,7 +478,14 @@ typedef struct StrOut {
 
 static void out_file(int c, void *ctx)
 {
-    fputc(c, (FILE *) ctx);
+    FILE *f = (FILE *)ctx;
+
+    if ((f->_flag & 0x400) == 0 && f->_cnt > 0) {
+        f->_cnt--;
+        *f->_ptr++ = (char)c;
+        return;
+    }
+    fputc(c, f);
 }
 
 static void out_str(int c, void *ctx)
@@ -557,6 +564,10 @@ int __cdecl _vsnprintf(char *buf, unsigned count,
 {
     StrOut s;
 
+    if (buf == NULL && count > 0) {
+        crt_errno = CRT_EINVAL;
+        return -1;
+    }
     s.p = buf;
     s.cap = (int)count;
     s.n = 0;

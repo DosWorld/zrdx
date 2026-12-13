@@ -1,0 +1,27 @@
+# ZRDX Documentation
+
+This directory contains the technical guides, engineering task logs, and third-party DPMI/VCPI specifications for **ZRDX**.
+
+For the project overview, quick start, binder/configurator usage, and current release information, see [`../README.MD`](../README.MD).
+
+## Project Guides
+
+- [`BUILD.MD`](BUILD.MD) -- Building ZRDX from source (host NASM, DOS Open Watcom `wmake`, Windows `src/build.bat`, UPX packing, `win32/BUILD.BAT` + `win32/GENFWD.PY`), test and qualification runners (`tests/CHECK.PY`, `MATRIX.PY`, `QCHECK.PY`, `SWAPRUN.PY`, and suite scripts), and installation into `bin/`.
+- [`WIN32.MD`](WIN32.MD) -- Clean-room Win32 console subsystem (`KERNEL32`, `KERNELBA`, `USER32`, `NTDLL`, `ADVAPI32`, `SHELL32`, `MSVCRT`, `UCRTBASE`), exported functions, TEB/PEB/SEH/TLS architecture, PIT-backed timers, and host-tooling notes.
+- [`ZLL.MD`](ZLL.MD) -- `.ZLL` (*ZRDX Link Library*) dual-platform Win32/DOS PE32 libraries, single-hop split `MZ` + `PE32` executable binding, `.ZLL` -> `.DLL` lookup priority, Watcom and MinGW GCC + UPX build recipes, and direct DPMI/port/IRQ rules.
+- [`SDK.MD`](SDK.MD) -- Ring-3 `INT 2Fh AX=168Ah` `"ZRDX"` vendor service and the `sdk/ZRDXAPI.H` / `sdk/ZRDXAPI.INC` wrappers for runtime DLL loading, program info, and clean exit from NASM or Open Watcom C.
+- [`D09ABI.MD`](D09ABI.MD) -- Native DPMI 0.9 host (`zrdxdpmi.exe`) ABI: shared LDT/IDT tables, private 128-byte LIFO call and bridge frames, locked stacks, callback handling, and qualification budgets.
+
+## Release History & Engineering Logs
+
+- [`../history.txt`](../history.txt) -- User-facing release notes and version changelog.
+- [`HISTORY.TXT`](HISTORY.TXT) -- Chronological engineering log of completed tasks.
+- [`BACKLOG.TXT`](BACKLOG.TXT) -- Active engineering task backlog and follow-up items.
+
+## Reference Specifications
+
+Third-party specifications kept for reference (original copyrights remain with their respective owners):
+
+- [`DPMI09.HTM`](DPMI09.HTM) -- DOS Protected Mode Interface (DPMI) Specification, Version 0.9.
+- [`DPMI10.md`](DPMI10.md) / [`DPMI10.TXT`](DPMI10.TXT) -- DOS Protected Mode Interface (DPMI) Specification, Version 1.0 (Markdown and extracted plain text).
+- [`VCPI.TXT`](VCPI.TXT) -- Virtual Control Program Interface (VCPI) Specification, Version 1.0.

@@ -11,7 +11,7 @@
 FDir equ PECtxSize
 FPath equ FDir + 264
 FNames equ FPath + 300
-FMark equ FNames + 2 * NameMax
+FMark equ FNames + 96
 FIdx equ FMark + 4
 FDesc equ FIdx + 4
 FCnt equ FDesc + 4
@@ -149,10 +149,12 @@ PEImpInit:
         clc
         ret
 
-;PEProcLookup that keeps ebp.
+;PEProcLookup that keeps ebp and edx.
 PEProc2:
         push ebp
+        push edx
         call PEProcLookup
+        pop edx
         pop ebp
         ret
 
@@ -180,25 +182,31 @@ PEOpenRead:
         ret
 
 ;Load the DLL named [ebp + FNames] (upper case) and register it.
-;Out: CF clear, or CF set and eax = 1 open, 2 bad image,
-;5 name collision, 6 no memory.
+;Tries .ZLL first (FUser, FDir + FNames, FNames in CWD), then
+;falls back to the original name. Out: CF clear, or CF set and
+;eax = 1 open, 2 bad image, 5 name collision, 6 no memory.
 PELoadDll:
+        cmp byte [ebp + FUser], 0
+        je .p1b
+        lea esi, [ebp + FUser]
         lea edi, [ebp + FPath]
-        lea esi, [ebp + FDir]
-.d:     mov al, [ss:esi]
-        inc esi
-        test al, al
-        jz .n
-        mov [ss:edi], al
-        inc edi
-        jmp .d
-.n:     lea esi, [ebp + FNames]
-.m:     mov al, [ss:esi]
-        inc esi
-        mov [ss:edi], al
-        inc edi
-        test al, al
-        jnz .m
+        call .cpzll
+        jnc .got
+.p1b:   lea esi, [ebp + FDir]
+        lea edi, [ebp + FPath]
+        call .cpstem
+        dec edi
+        push edi
+        lea esi, [ebp + FNames]
+        call .cpzll
+        pop edx
+        jnc .got
+        push edx
+        call PEOpenRead
+        pop edi
+        jnc .got
+        lea esi, [ebp + FNames]
+        call .cpstem
         cmp byte [ebp + FUser], 0
         je .std
         lea edx, [ebp + FUser]
@@ -263,6 +271,37 @@ PELoadDll:
 .img:   mov eax, 2
 .bad:   stc
 .ok:    ret
+
+.cpzll: call .cpstem
+        mov dword [ss:edx], '.ZLL'
+        mov byte [ss:edx + 4], 0
+        lea edx, [ebp + FPath]
+        jmp PEOpenRead
+
+;Copy ss:esi to ss:edi; out: edx = last '.' in basename or NUL.
+.cpstem:
+        xor edx, edx
+.cs1:   mov al, [ss:esi]
+        inc esi
+        cmp al, '\'
+        je .css
+        cmp al, '/'
+        je .css
+        cmp al, ':'
+        jne .csd
+.css:   xor edx, edx
+        jmp .csw
+.csd:   cmp al, '.'
+        jne .csw
+        mov edx, edi
+.csw:   mov [ss:edi], al
+        inc edi
+        test al, al
+        jnz .cs1
+        test edx, edx
+        jnz .csr
+        lea edx, [edi - 1]
+.csr:   ret
 
 ;[ebp + FRec] = record, [ebp + FFi] = next export index. Out: CF
 ;clear and FNames = module of the next forwarder; CF set at the
@@ -427,7 +466,43 @@ PEBindRec:
         ret
 .lerr:  cmp eax, 3
         je .bad
-        mov eax, 3
+        lea edi, [ebp + FNames - 1]
+.lw:    inc edi
+        cmp byte [ss:edi], 0
+        jne .lw
+        mov byte [ss:edi], '!'
+        inc edi
+        mov eax, edx
+        cmp eax, 10000h
+        jae .ln
+        mov byte [ss:edi], '#'
+        inc edi
+        push 10
+        pop ebx
+        xor ecx, ecx
+.ld:    xor edx, edx
+        div ebx
+        add dl, '0'
+        push edx
+        inc ecx
+        or eax, eax
+        jnz .ld
+.lp:    pop eax
+        mov [ss:edi], al
+        inc edi
+        loop .lp
+        jmp .lz
+.ln:    push 52
+        pop ecx
+.lc:    mov al, [es:edx]
+        mov [ss:edi], al
+        inc edx
+        inc edi
+        test al, al
+        loopnz .lc
+.lz:    mov byte [ss:edi], 0
+        push 3
+        pop eax
         stc
         ret
 .bad:   mov eax, 4

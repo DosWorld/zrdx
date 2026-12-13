@@ -143,7 +143,7 @@ def batch(lines):
 def check_lines(name, code):
     """Bind and run NAME.EXE; STS=0 only for exit CODE."""
     bad = "g" + name
-    lines = ["ZRDXBIND -r -n -y %s.EXE > %s.BLD" % (name, name),
+    lines = ["ZBIND -r -n -y %s.EXE > %s.BLD" % (name, name),
              "if errorlevel 1 goto bad",
              "%s.EXE > %s.LOG" % (name, name)]
     if code < 255:

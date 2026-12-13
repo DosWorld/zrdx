@@ -172,7 +172,7 @@ DWORD WINAPI VirtualQuery(const void *addr, MemInfo *mi,
     W32T("VirtualQuery");
     W32V("q", addr);
 
-    if (len < sizeof(MemInfo)) {
+    if (mi == NULL || len < sizeof(MemInfo)) {
         w32_seterr(ERROR_INVALID_PARAMETER);
         return 0;
     }
@@ -191,7 +191,8 @@ DWORD WINAPI VirtualQuery(const void *addr, MemInfo *mi,
            the whole address space below 2 GB as one region */
         mi->allocbase = 0;
         mi->allocprot = 4;
-        mi->size = 0x7FFFF000UL - a;
+        mi->size = a < 0x7FFFF000UL ? 0x7FFFF000UL - a :
+                   (a < 0xFFFFF000UL ? 0xFFFFF000UL - a : PAGE);
         mi->state = MEM_COMMIT;
         mi->prot = 4;
         mi->type = 0x20000UL;

@@ -90,6 +90,9 @@ int __cdecl __stdio_common_vsscanf(DWORD olo, DWORD ohi,
 
 FILE *__cdecl __acrt_iob_func(unsigned i)
 {
+    crt_stdio_init();
+    if (i >= 20)
+        return NULL;
     return &_iob[i];
 }
 

@@ -378,6 +378,7 @@ unsigned __cdecl _controlfp(unsigned value, unsigned mask)
 
 void __cdecl _fpreset(void)
 {
+    crt_fninit();
     crt_setcw(0x27F);
 }
 

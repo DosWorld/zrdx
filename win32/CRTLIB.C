@@ -13,6 +13,7 @@ extern DWORD WINAPI GetEnvironmentVariableA(const char *, char *,
         DWORD);
 extern BOOL WINAPI SetEnvironmentVariableA(const char *,
         const char *);
+extern BOOL WINAPI FreeEnvironmentStringsA(char *);
 extern DWORD WINAPI GetFullPathNameA(const char *, DWORD, char *,
                                      char **);
 extern DWORD __cdecl strlen(const char *s);
@@ -20,6 +21,7 @@ extern char *__cdecl strcpy(char *d, const char *s);
 extern char *__cdecl strchr(const char *s, int c);
 extern char *__cdecl strrchr(const char *s, int c);
 extern void *__cdecl memcpy(void *d, const void *s, DWORD n);
+extern void *__cdecl memset(void *d, int c, DWORD n);
 
 static unsigned long seed = 1;
 
@@ -143,6 +145,43 @@ char *__cdecl getenv(const char *name)
     return c->text;
 }
 
+WORD *__cdecl _wgetenv(const WORD *name)
+{
+    char nbuf[128], probe[2];
+    DWORD n;
+    char *val;
+    int need;
+    EnvCache *c;
+
+    if (name == NULL || name[0] == 0)
+        return NULL;
+    if (WideCharToMultiByte(0, 0, name, -1, nbuf, sizeof nbuf,
+                            NULL, NULL) == 0)
+        return NULL;
+    n = GetEnvironmentVariableA(nbuf, probe, 0);
+    if (n == 0)
+        return NULL;
+    val = malloc(n + 1);
+    if (val == NULL)
+        return NULL;
+    GetEnvironmentVariableA(nbuf, val, n + 1);
+    need = MultiByteToWideChar(0, 0, val, -1, NULL, 0);
+    if (need <= 0) {
+        free(val);
+        return NULL;
+    }
+    c = malloc(sizeof(EnvCache) + (DWORD)need * sizeof(WORD));
+    if (c == NULL) {
+        free(val);
+        return NULL;
+    }
+    MultiByteToWideChar(0, 0, val, -1, (WORD *)c->text, need);
+    free(val);
+    c->next = envcache;
+    envcache = c;
+    return (WORD *)c->text;
+}
+
 int __cdecl _putenv(const char *s)
 {
     char name[64];
@@ -162,10 +201,148 @@ int __cdecl _putenv(const char *s)
     return 0;
 }
 
+typedef struct RmRegs {
+    DWORD edi, esi, ebp, rsv;
+    DWORD ebx, edx, ecx, eax;
+    WORD flags, es, ds, fs, gs, ip, cs, sp, ss;
+} RmRegs;
+
+typedef char chk_rmregs[
+    (sizeof(RmRegs) >= 50 && sizeof(RmRegs) <= 52) ? 1 : -1];
+
+extern int dpmi_rm21(RmRegs *rm);
+#pragma aux dpmi_rm21 = \
+    "push es" \
+    "push ds" \
+    "pop es" \
+    "mov eax, 0300h" \
+    "mov ebx, 21h" \
+    "xor ecx, ecx" \
+    "int 31h" \
+    "pop es" \
+    "sbb eax, eax" \
+    parm [edi] \
+    value [eax] \
+    modify [ebx ecx];
+
+static int find_comspec(char *buf, DWORD sz)
+{
+    DWORD n = GetEnvironmentVariableA("COMSPEC", buf, sz);
+
+    if (n == 0 || n >= sz)
+        strcpy(buf, "C:\\COMMAND.COM");
+    return GetFileAttributesA(buf) != 0xFFFFFFFFUL;
+}
+
 int __cdecl system(const char *cmd)
 {
-    crt_errno = CRT_ENOENT;
-    return -1;
+    char comspec[260];
+    DWORD clen, tlen, k, env_sz, paras, err;
+    char *env;
+    struct dregs r;
+    WORD seg, sel;
+    BYTE *low;
+    RmRegs rm;
+    int exit_code;
+
+    if (cmd == NULL)
+        return find_comspec(comspec, sizeof comspec) ? 1 : 0;
+    crt_flush_streams();
+    if (!find_comspec(comspec, sizeof comspec)) {
+        crt_errno = CRT_ENOENT;
+        return -1;
+    }
+    if (cmd[0] == 0)
+        return 0;
+    clen = strlen(cmd);
+    tlen = 4 + clen;
+    if (tlen > 126) {
+        crt_errno = 7;
+        return -1;
+    }
+    env = GetEnvironmentStringsA();
+    env_sz = 0;
+    if (env != NULL) {
+        k = 0;
+        while (k < 32768UL && (env[k] || env[k + 1]))
+            k++;
+        env_sz = (k == 0) ? 2 : k + 2;
+        if (env_sz > 32768UL)
+            env_sz = 0;
+    }
+    paras = 32 + ((env_sz + 15) >> 4);
+    memset(&r, 0, sizeof r);
+    r.eax = 0x0100;
+    r.ebx = paras;
+    dpmi31(&r);
+    if (r.cf) {
+        if (env)
+            FreeEnvironmentStringsA(env);
+        crt_errno = CRT_ENOMEM;
+        return -1;
+    }
+    seg = (WORD)(r.eax & 0xFFFF);
+    sel = (WORD)(r.edx & 0xFFFF);
+    low = (BYTE *)((DWORD)seg << 4);
+    memset(low, 0, 512);
+    *(WORD *)(low + 0) = env_sz ? (WORD)(seg + 32) : 0;
+    *(WORD *)(low + 2) = 64;
+    *(WORD *)(low + 4) = seg;
+    *(WORD *)(low + 6) = 16;
+    *(WORD *)(low + 8) = seg;
+    *(WORD *)(low + 10) = 32;
+    *(WORD *)(low + 12) = seg;
+    memset(low + 17, ' ', 11);
+    memset(low + 33, ' ', 11);
+    low[64] = (BYTE)tlen;
+    memcpy(low + 65, " /C ", 4);
+    memcpy(low + 69, cmd, clen);
+    low[65 + tlen] = 13;
+    strcpy((char *)(low + 200), comspec);
+    if (env_sz > 0)
+        memcpy(low + 512, env, env_sz);
+    if (env)
+        FreeEnvironmentStringsA(env);
+    memset(&rm, 0, sizeof rm);
+    rm.eax = 0x4B00;
+    rm.ds = seg;
+    rm.edx = 200;
+    rm.es = seg;
+    rm.ebx = 0;
+    rm.ss = 0;
+    rm.sp = 0;
+    if (dpmi_rm21(&rm) != 0 || (rm.flags & 1)) {
+        err = rm.eax & 0xFFFF;
+        memset(&r, 0, sizeof r);
+        r.eax = 0x0101;
+        r.edx = sel;
+        dpmi31(&r);
+        crt_seterr_win(err ? err : 2);
+        return -1;
+    }
+    memset(&rm, 0, sizeof rm);
+    rm.eax = 0x4D00;
+    dpmi_rm21(&rm);
+    exit_code = (int)(rm.eax & 0xFF);
+    memset(&r, 0, sizeof r);
+    r.eax = 0x0101;
+    r.edx = sel;
+    dpmi31(&r);
+    return exit_code;
+}
+
+int __cdecl _wsystem(const WORD *wcmd)
+{
+    char cmd[260];
+
+    if (wcmd == NULL)
+        return system(NULL);
+    if (WideCharToMultiByte(0, 0, wcmd, -1, cmd, sizeof cmd,
+                            NULL, NULL) == 0) {
+        crt_errno = CRT_EINVAL;
+        return -1;
+    }
+    return system(cmd);
 }
 
 static const char digits[] =

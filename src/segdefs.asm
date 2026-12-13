@@ -197,7 +197,7 @@ ExtenderStart equ XCurSegBaseR
 %ifdef NATIVEONLY
         SetupSeg 0, 0, EText, IData16
 %elifdef PEMAX
-        SetupSeg 10988 + FLX, 11000, EText, IData16
+        SetupSeg 11184 + FLX, 11248, EText, IData16
 %else
         SetupSeg 3552, 3900, EText, IData16
 %endif

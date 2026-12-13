@@ -1,0 +1,21 @@
+ZRDX TASK BACKLOG
+=================
+
+Active Tasks
+------------
+
+(none)
+
+Discovered Items / Side Backlog
+-------------------------------
+
+[B03] RLINK miscomputes .data -> code relocations (deferred)
+  - Out of scope (decision 2026-12-09): RLINK compatibility.
+  - With assets/RLINK.EXE, tests/CHECK.PY ends FAILED on the
+    RLINK-linked RDF cases T06 and T24; T06R/T24R (direct .rdo
+    bind) pass, so the zrdx RDF loader is correct.
+  - Cause: "rlink rdf" merges .data into the code segment and
+    writes "dd f1" as f1 - data_base (0xFFFFFFA0 instead of 0).
+    Every RLINK copy found (rtools code base) has the bug.
+  - Fix in RLINK (not in zrdx), or drop T06/T24 from the ONE/CHK
+    lists in tests/rdf/BUILD.BAT and RUN.BAT.

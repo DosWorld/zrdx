@@ -15,14 +15,17 @@
 #undef FreeLibrary
 #undef GetLastError
 
+extern int WINAPI MultiByteToWideChar(UINT, DWORD, const char *,
+                                      int, WORD *, int);
+
 W32_ANCHOR;
 
 static int vok;
 static int minfo;
 static char mpath[132];
 static DWORD mbase, mrec;
-static char cmdA[320];
-static WORD cmdW[320];
+static char cmdA[400];
+static WORD cmdW[400];
 static int cmdok;
 
 #ifdef W32TRACE
@@ -43,23 +46,6 @@ void w32_val(const char *tag, DWORD v)
 void w32_seterr(DWORD error)
 {
     *w32_errp() = error;
-}
-
-void w32_zero(void *p, DWORD bytes)
-{
-    char *c = p;
-
-    while (bytes--)
-        *c++ = 0;
-}
-
-void w32_copy(void *dst, const void *src, DWORD bytes)
-{
-    char *d = dst;
-    const char *s = src;
-
-    while (bytes--)
-        *d++ = *s++;
 }
 
 static DWORD slen(const char *s)
@@ -237,10 +223,18 @@ static DWORD fullpath(char *out)
     if (!pinfo())
         return 0;
     w32_zero(&r, sizeof r);
+    r.eax = 0x7160;
     r.esi = (DWORD)mpath;
     r.edi = (DWORD)out;
-    r.ecx = 0;
-    w32_dos2(&r, 0x7160, 0x6000);
+    r.ecx = 2;
+    dos21(&r);
+    if (r.cf) {
+        w32_zero(&r, sizeof r);
+        r.esi = (DWORD)mpath;
+        r.edi = (DWORD)out;
+        r.ecx = 0;
+        w32_dos2(&r, 0x7160, 0x6000);
+    }
     if (r.cf)
         w32_copy(out, mpath, slen(mpath) + 1);
     return slen(out);
@@ -253,6 +247,10 @@ DWORD WINAPI GetModuleFileNameA(HANDLE mod, char *buf,
     DWORD n;
     W32T("GetModuleFileNameA");
 
+    if (size > 0 && buf == NULL) {
+        w32_seterr(ERROR_INVALID_PARAMETER);
+        return 0;
+    }
     if (mod != NULL && !(pinfo() && (DWORD)mod == mbase)) {
         w32_seterr(ERROR_MOD_NOT_FOUND);
         return 0;
@@ -276,18 +274,30 @@ DWORD WINAPI GetModuleFileNameW(HANDLE mod, WORD *buf,
                                 DWORD size)
 {
     char tmp[270];
+    WORD wtmp[270];
     DWORD n, i;
+    int wlen;
     W32T("GetModuleFileNameW");
 
+    if (size > 0 && buf == NULL) {
+        w32_seterr(ERROR_INVALID_PARAMETER);
+        return 0;
+    }
     n = GetModuleFileNameA(mod, tmp, sizeof tmp);
     if (n == 0)
         return 0;
+    if (n >= sizeof tmp)
+        tmp[sizeof tmp - 1] = 0;
+    wlen = MultiByteToWideChar(0, 0, tmp, -1, wtmp, 270);
+    if (wlen <= 0)
+        return 0;
+    n = (DWORD)(wlen - 1);
     if (n >= size) {
         n = size;
         w32_seterr(ERROR_INSUFFICIENT_BUFFER);
     }
     for (i = 0; i < n; i++)
-        buf[i] = (BYTE)tmp[i];
+        buf[i] = wtmp[i];
     if (n < size)
         buf[n] = 0;
     return n;
@@ -315,27 +325,46 @@ char *w32_psp(void)
    its own name from the tail) */
 static void buildcmd(void)
 {
-    char *psp;
+    char full[270], *psp;
+    const char *prog;
     DWORD n = 0, i = 0, len;
+    int quote = 0;
 
     if (cmdok)
         return;
     cmdok = 1;
     if (pinfo()) {
-        n = slen(mpath);
-        w32_copy(cmdA, mpath, n);
+        len = fullpath(full);
+        prog = len ? full : mpath;
+        if (!len)
+            len = slen(prog);
+        for (i = 0; i < len; i++) {
+            if (prog[i] == ' ' || prog[i] == '\t') {
+                quote = 1;
+                break;
+            }
+        }
+        if (quote && n < sizeof cmdA - 2)
+            cmdA[n++] = '"';
+        for (i = 0; i < len && n < sizeof cmdA - 2; i++)
+            cmdA[n++] = prog[i];
+        if (quote && n < sizeof cmdA - 1)
+            cmdA[n++] = '"';
     }
     cmdA[n] = 0;
     psp = w32_psp();
     if (psp == NULL)
         return;
     len = (BYTE)psp[0x80];
+    if (len > 127)
+        len = 127;
+    i = 0;
     while (i < len && psp[0x81 + i] == ' ')
         i++;
-    if (i < len && psp[0x81 + i] != 13) {
+    if (i < len && psp[0x81 + i] != 13 && n < sizeof cmdA - 2) {
         cmdA[n++] = ' ';
         while (i < len && psp[0x81 + i] != 13 &&
-                n + 1 < sizeof cmdA)
+                n < sizeof cmdA - 1)
             cmdA[n++] = psp[0x81 + i++];
     }
     cmdA[n] = 0;
@@ -354,9 +383,13 @@ WORD *WINAPI GetCommandLineW(void)
     W32T("GetCommandLineW");
 
     buildcmd();
-    do
-        cmdW[i] = (BYTE)cmdA[i];
-    while (cmdA[i++]);
+    if (!MultiByteToWideChar(0, 0, cmdA, -1, cmdW,
+                             sizeof(cmdW) / sizeof(cmdW[0]))) {
+        do
+            cmdW[i] = (BYTE)cmdA[i];
+        while (cmdA[i++]);
+    }
+    cmdW[399] = 0;
     return cmdW;
 }
 
@@ -365,6 +398,7 @@ WORD *WINAPI GetCommandLineW(void)
    exceptions masked */
 extern void fp_init(void);
 #pragma aux fp_init = \
+    "fninit" \
     "push 27Fh" \
     "fldcw [esp]" \
     "pop eax" \

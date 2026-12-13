@@ -125,9 +125,9 @@ def main():
                         + name + ".RDO",
                         "rlink rdf /o=" + name + ".RDF "
                         + name + ".RDO",
-                        r"R:\BIN\ZRDXBIND -y " + name
+                        r"R:\BIN\ZBIND -y " + name
                         + ".RDF " + name + ".EXE",
-                        r"R:\BIN\ZRDXCONF /B0 "
+                        r"R:\BIN\ZCONF /B0 "
                         + ("/S" + CATALOG["SWAP_SIZE"].get(
                             name,
                                 "10") + " "

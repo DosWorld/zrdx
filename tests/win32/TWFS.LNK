@@ -1,0 +1,44 @@
+system nt
+name TWFS.EXE
+file TWFS.OBJ
+option start=_mainCRTStartup
+option nodefaultlibs
+import '_CreateFileW@28' KERNEL32.CreateFileW
+import '_GetFileInformationByHandle@8' KERNEL32.GetFileInformationByHandle
+import '_FileTimeToLocalFileTime@8' KERNEL32.FileTimeToLocalFileTime
+import '_FileTimeToDosDateTime@12' KERNEL32.FileTimeToDosDateTime
+import '_SystemTimeToFileTime@8' KERNEL32.SystemTimeToFileTime
+import '_GetFileAttributesW@4' KERNEL32.GetFileAttributesW
+import '_SetFileAttributesW@8' KERNEL32.SetFileAttributesW
+import '_FindFirstFileW@8' KERNEL32.FindFirstFileW
+import '_FindNextFileW@8' KERNEL32.FindNextFileW
+import '_FindClose@4' KERNEL32.FindClose
+import '_GetDiskFreeSpaceExA@16' KERNEL32.GetDiskFreeSpaceExA
+import '_GetLastError@0' KERNEL32.GetLastError
+import '_QueryPerformanceCounter@4' KERNEL32.QueryPerformanceCounter
+import '_QueryPerformanceFrequency@4' KERNEL32.QueryPerformanceFrequency
+import '_GetTickCount@0' KERNEL32.GetTickCount
+import __chsize MSVCRT._chsize
+import __wmkdir MSVCRT._wmkdir
+import __wrmdir MSVCRT._wrmdir
+import __wchdir MSVCRT._wchdir
+import __wgetcwd MSVCRT._wgetcwd
+import __wgetdcwd MSVCRT._wgetdcwd
+import __wfullpath MSVCRT._wfullpath
+import __wremove MSVCRT._wremove
+import __wrename MSVCRT._wrename
+import __wstat MSVCRT._wstat
+import __wutime MSVCRT._wutime
+import __open MSVCRT._open
+import __close MSVCRT._close
+import __read MSVCRT._read
+import __write MSVCRT._write
+import __lseek MSVCRT._lseek
+import _free MSVCRT.free
+import _exit MSVCRT.exit
+import _wcslen MSVCRT.wcslen
+import __wcsicmp MSVCRT._wcsicmp
+import __putenv MSVCRT._putenv
+import __wgetenv MSVCRT._wgetenv
+import _system MSVCRT.system
+import __wsystem MSVCRT._wsystem
