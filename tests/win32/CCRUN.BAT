@@ -5,7 +5,7 @@ rem the programs they build run too. Called by RUN.BAT.
 cd CC
 copy ..\CCRET.C . > NUL
 copy ..\CCPRN.C . > NUL
-copy ..\KERNEL32.DLL . > NUL
+copy ..\KERNEL32.DL . > NUL
 set ZR=R:\BIN\ZRDXDPMI.EXE
 set LK=%ZR% LINK32W.EXE /def=WIN.DEF /s=1024
 if exist CCRET.EXE del CCRET.EXE

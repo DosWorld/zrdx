@@ -8,7 +8,7 @@
  * released when the DLL detaches. Moveable Global/Local memory
  * is fixed: the handle is the address.
  */
-#include "w32.h"
+#include "W32.H"
 
 #define HDR 16UL
 #define MIN_BLOCK 32UL

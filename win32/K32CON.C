@@ -7,7 +7,7 @@
  * mode calls fail with ERROR_INVALID_HANDLE, as programs expect
  * when they test for redirection).
  */
-#include "w32.h"
+#include "W32.H"
 
 typedef struct Csbi {
     WORD cols, rows;
@@ -126,20 +126,7 @@ BOOL WINAPI SetConsoleCursorPosition(HANDLE h, DWORD pos)
     w32_zero(&r, sizeof r);
     r.eax = 0x0200;
     r.edx = ((pos >> 16) << 8) | (pos & 0xFF);
-    {
-        extern void int10(struct dregs * r);
-#pragma aux int10 = \
-    "push ebp" \
-    "mov ebp, eax" \
-    "mov eax, [ebp]" \
-    "mov ebx, [ebp + 4]" \
-    "mov edx, [ebp + 12]" \
-    "int 10h" \
-    "pop ebp" \
-    parm [eax] \
-    modify [eax ebx ecx edx esi edi];
-        int10(&r);
-    }
+    int10(&r);
     return TRUE;
 }
 

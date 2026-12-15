@@ -5,7 +5,7 @@
  * MSVCRT.DLL: general utilities (qsort, bsearch, rand, abs, the
  * environment, integer to text, path splitting).
  */
-#include "crt.h"
+#include "CRT.H"
 
 typedef int (__cdecl * CmpFn)(const void *, const void *);
 
@@ -200,30 +200,6 @@ int __cdecl _putenv(const char *s)
         return -1;
     return 0;
 }
-
-typedef struct RmRegs {
-    DWORD edi, esi, ebp, rsv;
-    DWORD ebx, edx, ecx, eax;
-    WORD flags, es, ds, fs, gs, ip, cs, sp, ss;
-} RmRegs;
-
-typedef char chk_rmregs[
-    (sizeof(RmRegs) >= 50 && sizeof(RmRegs) <= 52) ? 1 : -1];
-
-extern int dpmi_rm21(RmRegs *rm);
-#pragma aux dpmi_rm21 = \
-    "push es" \
-    "push ds" \
-    "pop es" \
-    "mov eax, 0300h" \
-    "mov ebx, 21h" \
-    "xor ecx, ecx" \
-    "int 31h" \
-    "pop es" \
-    "sbb eax, eax" \
-    parm [edi] \
-    value [eax] \
-    modify [ebx ecx];
 
 static int find_comspec(char *buf, DWORD sz)
 {

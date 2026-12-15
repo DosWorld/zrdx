@@ -6,7 +6,7 @@
 
 bits 32
 
-segment _TEXT use32 class=CODE
+section .text
 
 global _memcpy, _crt_copy, _w32_copy
 global _memmove

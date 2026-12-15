@@ -6,7 +6,7 @@
  * Blocks are kept in chunks of small records (8 KB each) and are
  * released when the DLL detaches.
  */
-#include "w32.h"
+#include "W32.H"
 
 #define MEM_COMMIT 0x1000UL
 #define MEM_RESERVE 0x2000UL

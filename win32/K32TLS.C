@@ -5,7 +5,7 @@
  * KERNEL32.DLL: TLS slots, critical sections and the Interlocked
  * functions of a single thread program.
  */
-#include "w32.h"
+#include "W32.H"
 
 #define TLS_SLOTS 1088UL
 #define TLS_OUT 0xFFFFFFFFUL
@@ -173,23 +173,26 @@ void WINAPI DeleteCriticalSection(CritSect *cs)
     w32_zero(cs, sizeof(CritSect));
 }
 
-static long xadd_op(long *p, long v);
-#pragma aux xadd_op = \
-    "lock xadd [edx], eax" \
-    parm [edx] [eax] \
-    value [eax];
+static __inline__ long xadd_op(long *p, long v)
+{
+    __asm__ __volatile__("lock xadd %0, %1"
+                         : "+r"(v), "+m"(*p) : : "cc");
+    return v;
+}
 
-static long xchg_op(long *p, long v);
-#pragma aux xchg_op = \
-    "lock xchg [edx], eax" \
-    parm [edx] [eax] \
-    value [eax];
+static __inline__ long xchg_op(long *p, long v)
+{
+    __asm__ __volatile__("xchg %0, %1"
+                         : "+r"(v), "+m"(*p) : : "cc");
+    return v;
+}
 
-static long cmpxchg_op(long *p, long v, long cmp);
-#pragma aux cmpxchg_op = \
-    "lock cmpxchg [edx], ecx" \
-    parm [edx] [ecx] [eax] \
-    value [eax];
+static __inline__ long cmpxchg_op(long *p, long v, long cmp)
+{
+    __asm__ __volatile__("lock cmpxchg %2, %1"
+                         : "+a"(cmp), "+m"(*p) : "r"(v) : "cc");
+    return cmp;
+}
 
 long WINAPI InterlockedIncrement(long *p)
 {

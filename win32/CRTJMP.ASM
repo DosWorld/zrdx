@@ -7,7 +7,7 @@
 
 bits 32
 
-segment _TEXT use32 class=CODE
+section .text
 
 global __setjmp3, __setjmp, _longjmp
 

@@ -1,0 +1,7 @@
+EXPORTS
+CommandLineToArgvW
+SHGetFolderPathA
+SHGetFolderPathW
+SHGetSpecialFolderPathA
+ShellExecuteA
+ShellExecuteW

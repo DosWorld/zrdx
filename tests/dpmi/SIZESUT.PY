@@ -1,4 +1,5 @@
-"""Host test for SIZES.PY output location (work dir, not docs)."""
+"""Host test for SIZES.PY output location (work dir, not
+docs)."""
 from pathlib import Path
 import runpy
 import shutil
@@ -15,7 +16,8 @@ DOCS_TSV = ROOT / "docs/D09SIZE.TSV"
 @unittest.skipUnless(shutil.which("nasm"), "nasm not on PATH")
 class SizesLocation(unittest.TestCase):
     def setUp(self):
-        self.tmp = Path(tempfile.mkdtemp(dir=str(CFG["scratch"]())))
+        self.tmp = Path(tempfile.mkdtemp(
+            dir=str(CFG["scratch"]())))
         self.addCleanup(shutil.rmtree, str(self.tmp), True)
         (self.tmp / "nat").mkdir()
         (self.tmp / "load").mkdir()

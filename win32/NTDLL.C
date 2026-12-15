@@ -5,13 +5,11 @@
  * NTDLL.DLL: the Rtl and Nt functions that console programs
  * import, over KERNEL32.DLL (docs/WIN32.MD, task 212).
  */
-#include "w32.h"
+#include "W32.H"
 
 #define STATUS_SUCCESS 0L
 #define STATUS_INVALID_PARAMETER 0xC000000DUL
 #define STATUS_INVALID_HANDLE 0xC0000008UL
-
-W32_ANCHOR;
 
 extern DWORD WINAPI GetLastError(void);
 extern void WINAPI SetLastError(DWORD error);

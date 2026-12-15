@@ -25,6 +25,17 @@ def edit(path, old, new):
     path.write_bytes(text.replace(old, new, 1).encode())
 
 
+def grow(path, name, extra):
+    """Add extra bytes to the 'name = N' makefile setting."""
+    text = path.read_bytes().decode()
+    pat = r"(?m)^(" + name + r"\s*=\s*)(\d+)"
+    if not re.search(pat, text):
+        raise RuntimeError(name + " missing in " + path.name)
+    text = re.sub(pat, lambda m: m.group(1)
+                  + str(int(m.group(2)) + extra), text, 1)
+    path.write_bytes(text.encode())
+
+
 def run(args):
     print(" ".join(map(str, args)), flush=True)
     subprocess.run(args, check=True)
@@ -54,10 +65,11 @@ def main():
     if args.fail:
         edit(tree / "src/segdefs.asm",
              "\r\n;%assign SWAPFAIL 1", "\r\n%assign SWAPFAIL 1")
-    edit(tree / "src/makefile",
-         "PSTUBSZ = 14336", "PSTUBSZ = 15872")
-    edit(tree / "src/makefile",
-         "PMXSZ   = 18944", "PMXSZ   = 20480")
+    grow(tree / "src/makefile", "PSTUBSZ", 2048)
+    grow(tree / "src/makefile", "PMXSZ", 1536)
+    (tree / "assets").mkdir()
+    shutil.copy2(ROOT / "assets/RLINK.EXE",
+                 tree / "assets/RLINK.EXE")
     check = ["--profile", "raw", "--core", "normal",
              "--bugs-only", "--timeout", "3000"]
     if not args.regress:

@@ -16,7 +16,8 @@ def build(tmp):
     cmd = ["cc", "-std=gnu89", "-o", str(exe)]
     cmd += [str(SRC / "binder" / "zbind.c"), str(SRC / "zcfg.c")]
     subprocess.run(cmd, check=True)
-    shutil.copy(ROOT / "bin" / "stub-le.exe", tmp / "stub-le.exe")
+    shutil.copy(ROOT / "bin" / "stub-le.exe",
+                tmp / "stub-le.exe")
     return exe
 
 

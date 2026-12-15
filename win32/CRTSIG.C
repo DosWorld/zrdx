@@ -5,7 +5,7 @@
  * MSVCRT.DLL: signal and raise (software signals only; no
  * hardware exception or Ctrl-C delivery).
  */
-#include "crt.h"
+#include "CRT.H"
 
 #define SIG_DFL ((PVFV)0)
 #define SIG_IGN ((PVFV)1)

@@ -6,7 +6,7 @@
  * search (FindFirstFile and friends over the LFN functions 714Eh
  * and 714Fh, the plain 4Eh and 4Fh when the LFN API is absent).
  */
-#include "w32.h"
+#include "W32.H"
 
 #define FIND_MAGIC 0x464E4430UL
 #define FA_DIR 0x10UL
@@ -65,9 +65,6 @@ extern BOOL WINAPI FileTimeToSystemTime(const FileTime *,
                                         SysTime *);
 extern DWORD WINAPI SetFilePointer(HANDLE, long, long *, DWORD);
 extern DWORD WINAPI GetLastError(void);
-extern int WINAPI WideCharToMultiByte(UINT, DWORD, const WORD *,
-                                      int, char *, int,
-                                      const char *, BOOL *);
 extern int WINAPI MultiByteToWideChar(UINT, DWORD, const char *,
                                       int, WORD *, int);
 
@@ -365,12 +362,11 @@ HANDLE WINAPI FindFirstFileW(const WORD *pattern, FindDataW *fdw)
     HANDLE h;
     W32T("FindFirstFileW");
 
-    if (pattern == NULL || fdw == NULL) {
+    if (fdw == NULL) {
         w32_seterr(ERROR_INVALID_PARAMETER);
         return INVALID_HANDLE_VALUE;
     }
-    if (!WideCharToMultiByte(0, 0, pattern, -1, narrow,
-                             sizeof narrow, NULL, NULL))
+    if (!w32_narrow(pattern, narrow))
         return INVALID_HANDLE_VALUE;
     h = FindFirstFileA(narrow, &fda);
     if (h == INVALID_HANDLE_VALUE)

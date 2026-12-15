@@ -115,8 +115,8 @@ static int process(int handle, unsigned nl)
     else if (nl < need)
         rc = 2;
     if (rc == 2)
-        fprintf(stderr, "aligner: %s needs %u bytes, limit %u\n",
-                "the stub", need, nl);
+        printf("aligner: %s needs %u bytes, limit %u\n",
+               "the stub", need, nl);
     if (rc == 0) {
         memset(buffer + need, 0, BUFSIZE - need);
         buffer[0x3C] = (char)nl;

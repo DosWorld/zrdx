@@ -1,0 +1,10 @@
+system nt
+name TGETCH.EXE
+file TGETCH.OBJ
+option start=_mainCRTStartup
+option nodefaultlibs
+
+import __kbhit MSVCRT._kbhit
+import __getch MSVCRT._getch
+import __getche MSVCRT._getche
+import _exit MSVCRT.exit

@@ -3,17 +3,11 @@
 ;                     (C) 2026, Viacheslav Komenda
 ;NASM version
 
-; Segment windows share the previous initialized-image total. The
-; final
-; package trades ordinary EText padding (224) for Text16
-; (64)/Text (160),
-; and native init padding for Text16 (32), IData16 (16), Text
-; (176). Selector,
-; callback and stack limits, BSS allowance and page-aligned
-; kernel tables
-; do not grow. Task 100 transfers another 256 native init-padding
-; bytes
-; to Text; the initialized-image total remains constant.
+; Budgets (first number) are padded to 16 bytes. Native host
+; budgets keep headroom over the measured use (Text16 32,
+; IText16 32..40, Text 26..44 bytes); SWAPFAIL fits. Selector,
+; callback and stack limits and the page-aligned kernel tables
+; do not grow.
 ; Rationale: docs/D09ABI.MD.
 ;segment definitions for
 ;real mode rezident switchers for ZRDX DPMI host under VCPI
@@ -138,9 +132,9 @@ segment Text16
 DPMIHOSTMaxLowData equ XCurSegBaseR
 %ifdef NativeHost
 %ifdef SWAP
-        SetupRTSeg 1200, 1200, Text16, EText16
+        SetupRTSeg 1280, 1280, Text16, EText16
 %else
-        SetupRTSeg 1136, 1136, Text16, EText16
+        SetupRTSeg 1200, 1200, Text16, EText16
 %endif
 %elifdef SWAP
         SetupRTSeg 912, 912, Text16, EText16
@@ -161,24 +155,24 @@ segment RelocR0
 segment IText16
 %ifdef NATIVEPE
 %ifdef SWAP
-        SetupRTSeg 2747, 3600, IText16, RelocR0
+        SetupRTSeg 2800, 3600, IText16, RelocR0
 %else
-        SetupRTSeg 2640, 3600, IText16, RelocR0
+        SetupRTSeg 2688, 3600, IText16, RelocR0
 %endif
 %elifdef NativeHost
 %ifdef SWAP
-        SetupRTSeg 1488, 1488, IText16, RelocR0
+        SetupRTSeg 1520, 1520, IText16, RelocR0
 %else
-        SetupRTSeg 1370, 1370, IText16, RelocR0
+        SetupRTSeg 1392, 1392, IText16, RelocR0
 %endif
 %elifdef SWAP
 %ifdef PEMAX
-        SetupRTSeg 2409, 2450, IText16, RelocR0
+        SetupRTSeg 2433, 2450, IText16, RelocR0
 %else
-        SetupRTSeg 2160, 2400, IText16, RelocR0
+        SetupRTSeg 2176, 2400, IText16, RelocR0
 %endif
 %elifdef PEMAX
-        SetupRTSeg 2354, 2400, IText16, RelocR0
+        SetupRTSeg 2378, 2400, IText16, RelocR0
 %else
         SetupRTSeg 2200, 2400, IText16, RelocR0
 %endif
@@ -261,12 +255,12 @@ segment Text
 %assign XCurSegBase KernelBase
 %ifdef SWAP
 %ifdef NativeHost
-        SetupRTSeg 17956, 17956, Text, IEData
+        SetupRTSeg 18000, 18000, Text, IEData
 %else
         SetupRTSeg 10340, 10340, Text, IEData
 %endif
 %elifdef NativeHost
-        SetupRTSeg 15510, 15510, Text, IEData
+        SetupRTSeg 15536, 15536, Text, IEData
 %elifdef VENDOR
         SetupRTSeg 7846, 9000, Text, IEData
 %elifdef PEMAX

@@ -92,8 +92,9 @@ def main():
                             "ENTRY.ASM", "-o",
                             "ENTRY" + str(width) + ".COM"],
                            cwd=folder, check=True)
-    ENV["config"](work, "xms" if external else args.profile,
-                  False)
+    # build-only: DOSBox-X VCPI breaks the bound zbind/zconf
+    ENV["config"](work, "xms" if external or args.build_only
+                  else args.profile, False)
     for name in build_cases:
         for suffix in (".LOG",
                        ".STS") + (() if native else ((".COM",

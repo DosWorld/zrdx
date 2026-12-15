@@ -5,7 +5,7 @@
 ; PEBind loads every missing dependency of the registered
 ; modules (iteratively, so cycles and imports from the main EXE
 ; need no recursion) and then fills the import address tables.
-; It runs on the application stack. See docs/ZLL.MD.
+; It runs on the application stack. See docs/DL.MD.
 
 ;Frame of PEBind, ebp = its start (the PELoadCtx comes first).
 FDir equ PECtxSize
@@ -182,7 +182,7 @@ PEOpenRead:
         ret
 
 ;Load the DLL named [ebp + FNames] (upper case) and register it.
-;Tries .ZLL first (FUser, FDir + FNames, FNames in CWD), then
+;Tries .DL first (FUser, FDir + FNames, FNames in CWD), then
 ;falls back to the original name. Out: CF clear, or CF set and
 ;eax = 1 open, 2 bad image, 5 name collision, 6 no memory.
 PELoadDll:
@@ -190,7 +190,7 @@ PELoadDll:
         je .p1b
         lea esi, [ebp + FUser]
         lea edi, [ebp + FPath]
-        call .cpzll
+        call .cpdl
         jnc .got
 .p1b:   lea esi, [ebp + FDir]
         lea edi, [ebp + FPath]
@@ -198,7 +198,7 @@ PELoadDll:
         dec edi
         push edi
         lea esi, [ebp + FNames]
-        call .cpzll
+        call .cpdl
         pop edx
         jnc .got
         push edx
@@ -272,9 +272,8 @@ PELoadDll:
 .bad:   stc
 .ok:    ret
 
-.cpzll: call .cpstem
-        mov dword [ss:edx], '.ZLL'
-        mov byte [ss:edx + 4], 0
+.cpdl:  call .cpstem
+        mov dword [ss:edx], '.DL'
         lea edx, [ebp + FPath]
         jmp PEOpenRead
 

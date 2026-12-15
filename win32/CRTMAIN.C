@@ -7,14 +7,12 @@
  * file: start-up, termination, argument and environment vectors,
  * floating point control.
  */
-#include "crt.h"
+#include "CRT.H"
 
 #define AT_PER 1000
 #define MCW_EM 0x8001FUL
 #define MCW_RC 0x300UL
 #define MCW_PC 0x30000UL
-
-W32_ANCHOR;
 
 typedef struct AtChunk {
     PVFV fn[AT_PER];

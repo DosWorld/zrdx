@@ -8,7 +8,7 @@
  * the room left in a write buffer, so the getc/putc macros of
  * compiled programs work. Streams on a console are unbuffered.
  */
-#include "crt.h"
+#include "CRT.H"
 
 #define IOSLOTS 20
 #define L_tmpnam 9
@@ -18,10 +18,13 @@
 #define O_WRONLY 1
 #define O_RDWR 2
 #define O_APPEND 8
+#define O_TEMPORARY 0x40
 #define O_CREAT 0x100
 #define O_TRUNC 0x200
 #define O_TEXT 0x4000
 #define O_BINARY 0x8000
+
+extern char *__cdecl strchr(const char *s, int c);
 
 FILE _iob[IOSLOTS];
 static int ready;
@@ -588,17 +591,22 @@ void __cdecl setbuf(FILE * f, char *buf)
         setvbuf(f, NULL, 4, 0);
 }
 
-/* mode string -> flags; 0 if bad */
+/*
+ * mode string -> flags; 0 if bad. 'D' = delete on close; the
+ * hints T S R N c n are accepted and ignored.
+ */
 static int parse_mode(const char *m, int *oflag, int *sflag)
 {
-    int plus = 0, bin = 0, i;
+    int plus = 0, bin = 0, tmp = 0, i;
 
     for (i = 1; m[i]; i++) {
         if (m[i] == '+')
             plus = 1;
         else if (m[i] == 'b')
             bin = 1;
-        else if (m[i] != 't')
+        else if (m[i] == 'D')
+            tmp = O_TEMPORARY;
+        else if (m[i] != 't' && !strchr("TSRNcn", m[i]))
             return 0;
     }
     switch (m[0]) {
@@ -617,7 +625,7 @@ static int parse_mode(const char *m, int *oflag, int *sflag)
     default:
         return 0;
     }
-    *oflag |= bin ? O_BINARY : O_TEXT;
+    *oflag |= (bin ? O_BINARY : O_TEXT) | tmp;
     return 1;
 }
 

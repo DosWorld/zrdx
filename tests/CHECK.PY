@@ -22,9 +22,11 @@ WIN32_CASES = ("T1", "W", "TAPI", "WB", "TPROC", "TTEB",
                "TNTD", "TADV", "TSHL", "TMFN", "TMFB", "TAMS",
                "TSEHX", "TMEM", "TFS", "TTXT", "TCRT", "TIO",
                "TFILE", "TFMT", "TSCAN", "TLIB", "TMATH",
-               "TWCS", "TUCRT", "TMSX", "TNLF", "TWFS", "TOPT")
-TOOLS = ("zbind.exe", "zbind32w.exe", "zconf.exe", "zconf32w.exe",
-         "stub-le.exe", "stub-pe.exe", "stub-pmx.exe", "stub-rdf.exe",
+               "TWCS", "TUCRT", "TMSX", "TNLF", "TWFS", "TOPT",
+               "TGETCH")
+TOOLS = ("zbind.exe", "zconf.exe",
+         "stub-le.exe", "stub-pe.exe",
+         "stub-pmx.exe", "stub-rdf.exe",
          "zrdxdpmi.exe")
 
 
@@ -83,26 +85,30 @@ def config(work, profile, real_clip, lfn="true", core="auto",
                          == "vcpi" else "false") + "\n")
     hdpmi_line = ("C:\\HX\\BIN\\HDPMI32.EXE" if hdpmi
                   else "rem built-in host")
-    auto = r"""[autoexec]
+    auto = (r"""[autoexec]
 @echo off
 mount -q C DRIVEC
 mount -q D DRIVED
 mount -q R WORKDIR
+mount -q U DRIVEU
 set WATCOM=D:\WATCOM
 set INCLUDE=D:\WATCOM\H
 set EDPATH=D:\WATCOM\EDDAT
-set PATH=R:\TOOLS;C:\TOOLS;C:\BIN;D:\;D:\WATCOM\BINW;Z:\;Z:\SYSTEM;Z:\BIN;Z:\DOS
+set PATH=R:\TOOLS;C:\TOOLS;C:\BIN;D:\;D:\WATCOM\BINW;"""
+    r"""Z:\;Z:\SYSTEM;Z:\BIN;Z:\DOS
 HDPMILINE
 R:
 call AUDIT.BAT
 exit
-""".replace("HDPMILINE", hdpmi_line)
+""".replace("HDPMILINE", hdpmi_line))
     for key, val in (("WORKDIR", str(work)),
+                     ("DRIVEU", str(work / "DRIVEU")),
                      ("DRIVEC", str(CFG["require"](
                          "ZRDX_DRIVE_C"))),
                      ("DRIVED", str(CFG["require"](
                          "ZRDX_DRIVE_D")))):
         auto = auto.replace(key, val)
+    (work / "DRIVEU").mkdir(exist_ok=True)
     write(work / "DOSBOX.CON", base + auto)
 
 
@@ -130,8 +136,8 @@ def dos(work, batch, timeout):
         si.dwFlags |= subprocess.STARTF_USESHOWWINDOW
         si.wShowWindow = 0
         popen_kw["startupinfo"] = si
-        popen_kw["creationflags"] = getattr(subprocess,
-                                            "CREATE_NO_WINDOW", 0)
+        popen_kw["creationflags"] = getattr(
+            subprocess, "CREATE_NO_WINDOW", 0)
     with (work / "HOST.LOG").open("w") as log:
         proc = subprocess.Popen([CFG["dosbox"](), "-defaultconf",
                                  "-conf",
@@ -195,6 +201,9 @@ def main():
     parser.add_argument("--hdpmi", action="store_true",
                         help="run only the PE fixtures with "
                              "HDPMI32 as external DPMI host")
+    parser.add_argument("--qemu", type=Path,
+                        help="QEMU binary; with ZRDX_DISK it "
+                             "enables the LACK.PY cases")
     parser.add_argument("--timeout", type=int, default=900)
     args = parser.parse_args()
     work = (args.work or Path(tempfile.mkdtemp(prefix="ZRDX",
@@ -214,6 +223,14 @@ def main():
         for name in ("src", "bin", "sdk", "win32"):
             shutil.copytree(ROOT / name, work / name,
                             dirs_exist_ok=True)
+        # DLLs from the sources: the tests and the makefile
+        # (..\bin\kernel32.dl, msvcrt.dl) use these
+        command([sys.executable, "-I",
+                 str(ROOT / "win32/BUILD.PY"),
+                 "-o", str(work / "win32")], ROOT)
+        for dll in ("KERNEL32.DL", "MSVCRT.DL"):
+            shutil.copy2(work / "win32" / dll,
+                         work / "bin" / dll)
     shutil.copytree(ROOT / "tests", work / "tests",
                     dirs_exist_ok=True)
     config(work, "xms", False, lfn=args.lfn, core=args.core)
@@ -234,64 +251,42 @@ def main():
                 temporary.unlink()
                 # copied headers must not trigger DOS reassembly
                 target.touch()
+        command([sys.executable, "MKTOOLS.PY"], work / "src")
         upx = shutil.which("upx")
         if sys.platform == "win32" and upx:
             dos(work, r"""@echo off
 cd src
 wmake unpacked > BUILD.LOG
 if errorlevel 1 goto bad
-cd ..\tests\setup
+echo OK > ..\STATUS.LOG
+goto end
+:bad
+echo FAILED > ..\STATUS.LOG
+:end
+""", args.timeout)
+            src_dir = work / "src"
+            runpy.run_path(
+                str(ROOT / "src/mkwin.py"))["pack_host"](
+                src_dir, upx)
+            dos(work, r"""@echo off
+cd tests\setup
 call ALTEST.BAT
 cd ..\pe\c
 call BUILD.BAT
 cd ..\..\..
 echo OK > STATUS.LOG
-goto end
-:bad
-cd ..
-echo FAILED > STATUS.LOG
-:end
 """, args.timeout)
-            src_dir = work / "src"
-            m = re.search(r"(?m)^PMXSZ\s*=\s*(\d+)",
-                          (src_dir / "makefile").read_text(
-                              encoding="ascii"))
-            pmxsz = int(m.group(1)) if m else 19456
-            upx_flags = ["--8086", "--ultra-brute", "--no-lzma",
-                         "--overlay=strip"]
-            align32 = src_dir / "align32w.exe"
-            for raw, packed, limit, dst in (
-                ("zrdx0.exe", "zrdxu.exe", 14336,
-                 "binder/stub-le.exe"),
-                ("zrdxpe0.exe", "zrdxpu.exe", 14336,
-                 "binder/stub-pe.exe"),
-                ("zrdxpm0.exe", "zrdxpmu.exe", pmxsz,
-                 "binder/stub-pmx.exe"),
-                ("zrdxrdf0.exe", "zrdxru.exe", 14336,
-                 "binder/stub-rdf.exe"),
-            ):
-                p_out = src_dir / packed
-                p_out.unlink(missing_ok=True)
-                command([upx, *upx_flags, "-o", packed, raw], src_dir)
-                command([str(align32), packed, str(limit)], src_dir)
-                shutil.copy2(p_out, src_dir / dst)
-            for tool in ("binder/zbind.exe", "zconf.exe"):
-                tpath = src_dir / tool
-                if b"UPX!" not in tpath.read_bytes():
-                    command([upx, *upx_flags, str(tpath)], src_dir)
-            align32.unlink(missing_ok=True)
             for src_rel, dst_name in (
                 ("binder/zbind.exe", "zbind.exe"),
-                ("binder/zbind32w.exe", "zbind32w.exe"),
                 ("binder/stub-le.exe", "stub-le.exe"),
                 ("binder/stub-pe.exe", "stub-pe.exe"),
                 ("binder/stub-pmx.exe", "stub-pmx.exe"),
                 ("binder/stub-rdf.exe", "stub-rdf.exe"),
                 ("zconf.exe", "zconf.exe"),
-                ("zconf32w.exe", "zconf32w.exe"),
                 ("zrdxdpmi.exe", "zrdxdpmi.exe"),
             ):
-                shutil.copy2(src_dir / src_rel, work / "bin" / dst_name)
+                shutil.copy2(src_dir / src_rel,
+                             work / "bin" / dst_name)
         else:
             dos(work, r"""@echo off
 cd src
@@ -320,6 +315,11 @@ echo FAILED > STATUS.LOG
         path = work / "bin" / file
         if not path.is_file():
             raise RuntimeError("missing tool " + file)
+    print(command([sys.executable,
+                   str(ROOT / "tests/build/IMPCHK.PY")]
+                  + [str(work / "src" / n) for n in
+                     ("ZBIND0.EXE", "ZCONF0.EXE", "ALIGN0.EXE")],
+                  ROOT), flush=True)
     if args.build_only:
         print("PASS build only", work, flush=True)
         return 0
@@ -400,8 +400,8 @@ echo FAILED > STATUS.LOG
                           "SCREEN.LOG")
     command([sys.executable, "-I",
              str(ROOT / "win32/GENFWD.PY"),
-             str(ROOT / "win32/KERNEL32.LNK"),
-             str(work / "tests/win32/KERNELBASE.DLL"),
+             str(ROOT / "win32/KERNEL32.DEF"),
+             str(work / "tests/win32/KERNELBASE.DL"),
              "KERNELBASE.DLL"], ROOT)
     asmx = os.environ.get("ZRDX_ASMEXE")
     if asmx:
@@ -621,6 +621,17 @@ echo OK > STATUS.LOG
         legacy_cases = sorted({line.split()[0]
                                for line in rdf.splitlines()
                                if line.endswith("ok")})
+    if not errors and not (args.hdpmi or args.bugs_only):
+        if args.qemu and os.environ.get("ZRDX_DISK"):
+            lack = subprocess.run([
+                sys.executable, str(ROOT / "tests/pe/LACK.PY"),
+                "--qemu", str(args.qemu), "--fixtures",
+                str(work / "tests/pe"), "--work",
+                str(work / "LACK")])
+            if lack.returncode:
+                errors.append("LACK.PY failed")
+        else:
+            print("LACK skipped: needs --qemu and ZRDX_DISK")
     info = {"cases": legacy_cases, "schema": "legacy-1",
             "completed": not errors and not args.bugs_only,
             "source": source_id,

@@ -12,7 +12,7 @@ bits 32
 CTXSZ equ 2CCh
 RECSZ equ 80
 
-segment _TEXT use32 class=CODE
+section .text
 
 global _w32_excstubs, _w32_resume
 extern _w32_dispatch

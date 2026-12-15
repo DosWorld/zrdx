@@ -1,5 +1,6 @@
-"""Check documentation links, stale references, client neutrality, release tags,
-installed stub sizes, and Win32 .LNK export counts.
+"""Check documentation links, stale references, client
+neutrality, release tags,
+installed stub sizes, and Win32 .DEF export counts.
 """
 from pathlib import Path
 import re
@@ -111,7 +112,8 @@ def check_links(md_files, bad):
                     target = raw[1:raw.index(">")].strip()
                 else:
                     target = raw.split()[0]
-                if target.startswith(("http://", "https://", "mailto:", "#")):
+                if target.startswith(("http://", "https://",
+                                      "mailto:", "#")):
                     continue
                 target = target.split("#", 1)[0].split("?", 1)[0]
                 if not target:
@@ -186,7 +188,8 @@ def check_client_neutrality(md_files, bad):
 def extract_release(readme_path):
     if not readme_path.is_file():
         return None
-    text = readme_path.read_text(encoding="utf-8", errors="replace")
+    text = readme_path.read_text(encoding="utf-8",
+                                 errors="replace")
     for pattern in (
         r"release-(\d+\.\d+OSE)",
         r"Current release \*\*(\d+\.\d+OSE)\*\*",
@@ -202,7 +205,8 @@ def check_release_hygiene(docs_md, bad):
     readme = ROOT / "README.MD"
     release = extract_release(readme)
     if not release:
-        bad.append("README.MD: unable to determine current release string")
+        bad.append("README.MD: unable to determine "
+                   "current release string")
         return
     rel_re = re.compile(re.escape(release), re.IGNORECASE)
     for path in docs_md:
@@ -210,7 +214,8 @@ def check_release_hygiene(docs_md, bad):
         for lineno, line in enumerate(text.splitlines(), 1):
             if rel_re.search(line):
                 bad.append(
-                    "%s:%d: release string %s must not appear in docs/*.MD"
+                    "%s:%d: release string %s must not appear "
+                    "in docs/*.MD"
                     % (relpath(path), lineno, release)
                 )
     for rel in RELEASE_FILES:
@@ -220,45 +225,51 @@ def check_release_hygiene(docs_md, bad):
             continue
         text = path.read_text(encoding="utf-8", errors="replace")
         if release not in text:
-            bad.append("%s: missing release string %s" % (rel, release))
+            bad.append("%s: missing release string %s"
+                       % (rel, release))
 
 
-def count_lnk_exports(path, seen=None):
-    seen = set() if seen is None else seen
-    resolved = path.resolve()
-    if resolved in seen or not resolved.is_file():
-        return 0
-    seen.add(resolved)
-    total = 0
-    for line in resolved.read_text(encoding="ascii", errors="replace").splitlines():
-        if re.match(r"^\s*export\s+", line, re.IGNORECASE):
-            total += 1
-            continue
-        inc = re.match(r"^\s*@(\S+)", line)
-        if inc:
-            total += count_lnk_exports(resolved.parent / inc.group(1), seen)
-    return total
+def count_def_exports(path):
+    """Number of exports in a .DEF file (one per line)."""
+    lines = path.read_text(encoding="ascii").splitlines()
+    return len([l for l in lines if l.strip()
+                and l.strip().upper() != "EXPORTS"])
 
 
 def documented_dll_counts(win32_md_text, dll):
     counts = []
     pat_exp = re.compile(
-        r"\b%s(?:\.DLL)?\b[^|\n]*?\b(?:has\s+)?(\d+)\s+exports?\b"
+        r"\b%s(?:\.DLL)?\b[^|\n"
+        r"]*?\b(?:has\s+)?(\d+)\s+exports?\b"
         % re.escape(dll),
         re.IGNORECASE,
     )
     pat_near = re.compile(
-        r"\b%s(?:\.DLL)?\b\s+(?:has\s+)?(\d+)\b" % re.escape(dll),
+        r"\b%s(?:\.DLL)?\b\s+(?:has\s+)?(\d+)\b"
+        % re.escape(dll),
         re.IGNORECASE,
     )
-    pat_cell0 = re.compile(r"^%s(?:\.DLL)?$" % re.escape(dll), re.IGNORECASE)
+    pat_cell0 = re.compile(r"^%s(?:\.DLL)?$" % re.escape(dll),
+                           re.IGNORECASE)
+    pat_lead = re.compile(r"^- \*\*`?%s(?:\.DLL)?`?\*\*:$"
+                          % re.escape(dll), re.IGNORECASE)
+    pat_item = re.compile(r"^- \*Exports\*: (\d+)$")
+    lead = False
     for line in win32_md_text.splitlines():
         stripped = line.strip()
+        if line.startswith("- "):
+            lead = bool(pat_lead.match(stripped))
+        elif lead:
+            em = pat_item.match(stripped)
+            if em:
+                counts.append(int(em.group(1)))
         if stripped.startswith("|") and stripped.endswith("|"):
-            cells = [c.strip().strip("`") for c in stripped.strip("|").split("|")]
+            cells = [c.strip().strip("`")
+                     for c in stripped.strip("|").split("|")]
             if len(cells) >= 2 and pat_cell0.match(cells[0]):
                 for cell in cells[1:]:
-                    cm = re.match(r"^(\d+)(?:\s+exports?)?$", cell, re.IGNORECASE)
+                    cm = re.match(r"^(\d+)(?:\s+exports?)?$",
+                                  cell, re.IGNORECASE)
                     if cm:
                         counts.append(int(cm.group(1)))
                 continue
@@ -266,7 +277,8 @@ def documented_dll_counts(win32_md_text, dll):
         for m in pat_exp.finditer(line):
             counts.append(int(m.group(1)))
             found_on_line = True
-        if not found_on_line and re.search(r"\bexports?\b", line, re.IGNORECASE):
+        if not found_on_line and re.search(r"\bexports?\b", line,
+                                           re.IGNORECASE):
             for m in pat_near.finditer(line):
                 counts.append(int(m.group(1)))
     return counts
@@ -303,18 +315,20 @@ def check_stubs_and_exports(bad):
             actual = stub.stat().st_size
             if actual != want_size:
                 bad.append(
-                    "bin/%s: size %d != %d" % (name, actual, want_size)
+                    "bin/%s: size %d != %d" % (name, actual,
+                                               want_size)
                 )
 
     if not WIN32.is_dir():
         bad.append("win32/: missing directory")
         return
     expected = {}
-    for lnk in sorted(WIN32.glob("*.LNK")):
-        dll = lnk.stem.upper()
-        if dll == "CRTCOM":
-            continue
-        expected[dll] = count_lnk_exports(lnk)
+    for deff in sorted(WIN32.glob("*.DEF")):
+        expected[deff.stem.upper()] = count_def_exports(deff)
+    # MSVCRT.DLL exports CRTCOM.DEF, UCRTBASE.DLL adds its own
+    crt = expected.pop("CRTCOM", 0)
+    expected["MSVCRT"] = crt
+    expected["UCRTBASE"] = expected.get("UCRTBASE", 0) + crt
     if "KERNEL32" in expected:
         expected["KERNELBA"] = expected["KERNEL32"]
 
@@ -322,18 +336,21 @@ def check_stubs_and_exports(bad):
         if not doc_path.is_file():
             bad.append("%s: missing file" % relpath(doc_path))
             continue
-        doc_text = doc_path.read_text(encoding="utf-8", errors="replace")
+        doc_text = doc_path.read_text(encoding="utf-8",
+                                      errors="replace")
         for dll, actual in sorted(expected.items()):
             doc_counts = documented_dll_counts(doc_text, dll)
             if not doc_counts:
                 bad.append(
-                    "%s: missing export count for %s.DLL (expected %d)"
+                    "%s: missing export count for %s.DLL "
+                    "(expected %d)"
                     % (relpath(doc_path), dll, actual)
                 )
             elif max(doc_counts) != actual:
                 bad.append(
                     "%s: %s.DLL documented %d exports != %d"
-                    % (relpath(doc_path), dll, max(doc_counts), actual)
+                    % (relpath(doc_path), dll, max(doc_counts),
+                       actual)
                 )
 
 
@@ -350,7 +367,8 @@ def main():
     check_stubs_and_exports(bad)
     for line in bad:
         print(line)
-    print("doc check: %d markdown files, %d problems" % (len(md_files), len(bad)))
+    print("doc check: %d markdown files, %d problems"
+          % (len(md_files), len(bad)))
     return 1 if bad else 0
 
 

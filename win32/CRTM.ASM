@@ -11,7 +11,7 @@ bits 32
 
 extern _crt_errno
 
-segment _TEXT use32 class=CODE
+section .text
 
 global _sqrt, _sin, _cos, _tan, _atan, _atan2, _asin, _acos
 global _crt_expm1, _exp, _log, _log10, _pow, _floor, _ceil

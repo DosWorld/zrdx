@@ -5,7 +5,7 @@
  * MSVCRT.DLL: wide filesystem wrappers, _stat/_wstat, _utime/_wutime,
  * and _chsize support (CRTWFS.C).
  */
-#include "crt.h"
+#include "CRT.H"
 
 typedef struct Stat32 {
     DWORD st_dev;
@@ -110,6 +110,15 @@ static int w_call1(const WORD *path, int (__cdecl *fn)(const char *))
     if (!w_to_a(path, a, sizeof a))
         return -1;
     return fn(a);
+}
+
+int __cdecl _wopen(const WORD *path, int oflag, int pmode)
+{
+    char a[270];
+
+    if (!w_to_a(path, a, sizeof a))
+        return -1;
+    return _open(a, oflag, pmode);
 }
 
 int __cdecl _wchdir(const WORD *path)

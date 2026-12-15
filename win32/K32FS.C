@@ -6,7 +6,9 @@
  * Every call tries the long file name function (INT 21h 71xxh)
  * first and the plain DOS function when the LFN API is absent.
  */
-#include "w32.h"
+#include "W32.H"
+
+#define GENERIC_WRITE 0x40000000UL
 
 extern DWORD WINAPI GetEnvironmentVariableA(const char *, char *,
         DWORD);
@@ -19,32 +21,10 @@ extern BOOL WINAPI ReadFile(HANDLE, void *, DWORD, DWORD *,
 extern BOOL WINAPI WriteFile(HANDLE, const void *, DWORD,
                              DWORD *,
                              void *);
-extern int WINAPI WideCharToMultiByte(UINT, DWORD, const WORD *,
-                                      int, char *, int,
-                                      const char *, BOOL *);
-
-typedef struct RmRegs {
-    DWORD edi, esi, ebp, rsv, ebx, edx, ecx, eax;
-    WORD flags, es, ds, fs, gs, ip, cs, sp, ss;
-} RmRegs;
-
-typedef char chk_rmregs[
-    (sizeof(RmRegs) >= 50 && sizeof(RmRegs) <= 52) ? 1 : -1];
-
-extern int dpmi_rm21(RmRegs *r);
-#pragma aux dpmi_rm21 = \
-    "push es" \
-    "push ds" \
-    "pop es" \
-    "mov eax, 0300h" \
-    "mov ebx, 21h" \
-    "xor ecx, ecx" \
-    "int 31h" \
-    "pop es" \
-    "sbb eax, eax" \
-    parm [edi] \
-    value [eax] \
-    modify [ebx ecx];
+extern DWORD WINAPI GetLastError(void);
+extern DWORD WINAPI GetTickCount(void);
+extern int WINAPI MultiByteToWideChar(UINT, DWORD, const char *,
+                                      int, WORD *, int);
 
 void w32_dos2(struct dregs *r, DWORD lfnax, DWORD plainax)
 {
@@ -148,12 +128,7 @@ DWORD WINAPI GetFileAttributesW(const WORD *name)
     char narrow[270];
     W32T("GetFileAttributesW");
 
-    if (name == NULL) {
-        w32_seterr(ERROR_INVALID_PARAMETER);
-        return 0xFFFFFFFFUL;
-    }
-    if (!WideCharToMultiByte(0, 0, name, -1, narrow,
-                             sizeof narrow, NULL, NULL))
+    if (!w32_narrow(name, narrow))
         return 0xFFFFFFFFUL;
     return GetFileAttributesA(narrow);
 }
@@ -163,12 +138,7 @@ BOOL WINAPI SetFileAttributesW(const WORD *name, DWORD attr)
     char narrow[270];
     W32T("SetFileAttributesW");
 
-    if (name == NULL) {
-        w32_seterr(ERROR_INVALID_PARAMETER);
-        return FALSE;
-    }
-    if (!WideCharToMultiByte(0, 0, name, -1, narrow,
-                             sizeof narrow, NULL, NULL))
+    if (!w32_narrow(name, narrow))
         return FALSE;
     return SetFileAttributesA(narrow, attr);
 }
@@ -195,24 +165,89 @@ BOOL WINAPI RemoveDirectoryA(const char *name)
     return byname(name, 0x713A, 0x3A00);
 }
 
-BOOL WINAPI MoveFileA(const char *from, const char *to)
+static BOOL renamef(const char *from, const char *to)
 {
     struct dregs r;
-    W32T("MoveFileA");
 
-    if (from == NULL || to == NULL) {
-        w32_seterr(ERROR_INVALID_PARAMETER);
-        return FALSE;
-    }
-    if (GetFileAttributesA(to) != 0xFFFFFFFFUL) {
-        w32_seterr(ERROR_ALREADY_EXISTS);
-        return FALSE;
-    }
     w32_zero(&r, sizeof r);
     r.edx = (DWORD)from;
     r.edi = (DWORD)to;
     w32_dos2(&r, 0x7156, 0x5600);
     return r.cf ? dosfail(&r) : TRUE;
+}
+
+/* unused name "<dir of to>ZRnnnn.$$$" for the old target */
+static BOOL freename(const char *to, char *bk)
+{
+    DWORD i, n = 0, k;
+
+    for (i = 0; to[i]; i++)
+        if (to[i] == '\\' || to[i] == '/' || to[i] == ':')
+            n = i + 1;
+    if (n > 250)
+        n = 0;
+    w32_copy(bk, to, n);
+    for (i = 0; i < 0x1000; i++) {
+        bk[n] = 'Z';
+        bk[n + 1] = 'R';
+        for (k = 0; k < 4; k++)
+            bk[n + 2 + k] = "0123456789ABCDEF"
+                            [(i >> (12 - 4 * k)) & 15];
+        w32_copy(bk + n + 6, ".$$$", 5);
+        if (GetFileAttributesA(bk) == 0xFFFFFFFFUL)
+            return TRUE;
+    }
+    w32_seterr(ERROR_FILE_EXISTS);
+    return FALSE;
+}
+
+BOOL WINAPI MoveFileExA(const char *from, const char *to,
+                        DWORD flags)
+{
+    char bk[270];
+    DWORD attr, err;
+    W32T("MoveFileExA");
+
+    if (from == NULL || to == NULL || (flags & ~9UL)) {
+        w32_seterr(ERROR_INVALID_PARAMETER);
+        return FALSE;
+    }
+    if (GetFileAttributesA(from) == 0xFFFFFFFFUL)
+        return FALSE;
+    attr = GetFileAttributesA(to);
+    if (attr == 0xFFFFFFFFUL)
+        return renamef(from, to);
+    w32_seterr((attr & 0x10) ? ERROR_ACCESS_DENIED :
+               ERROR_ALREADY_EXISTS);
+    if ((attr & 0x10) || !(flags & 1))
+        return FALSE;
+    if (!freename(to, bk) || !renamef(to, bk))
+        return FALSE;
+    if (!renamef(from, to)) {
+        err = GetLastError();
+        renamef(bk, to);
+        w32_seterr(err);
+        return FALSE;
+    }
+    DeleteFileA(bk);
+    return TRUE;
+}
+
+BOOL WINAPI MoveFileA(const char *from, const char *to)
+{
+    W32T("MoveFileA");
+    return MoveFileExA(from, to, 0);
+}
+
+BOOL WINAPI MoveFileExW(const WORD *from, const WORD *to,
+                        DWORD flags)
+{
+    char a[270], b[270];
+    W32T("MoveFileExW");
+
+    if (!w32_narrow(from, a) || !w32_narrow(to, b))
+        return FALSE;
+    return MoveFileExA(a, b, flags);
 }
 
 BOOL WINAPI CopyFileA(const char *from, const char *to,
@@ -348,28 +383,25 @@ DWORD WINAPI GetFullPathNameA(const char *name, DWORD size,
     return n;
 }
 
+/* TMP, TEMP, else the current directory; full path, ends in \ */
 DWORD WINAPI GetTempPathA(DWORD size, char *buf)
 {
-    char t[130];
+    char t[270], full[270];
     DWORD n;
     W32T("GetTempPathA");
 
-    n = GetEnvironmentVariableA("TEMP", t, 120);
-    if (n == 0 || n >= 120)
-        n = GetEnvironmentVariableA("TMP", t, 120);
-    if (n == 0 || n >= 120) {
-        struct dregs r;
-
-        w32_zero(&r, sizeof r);
-        r.eax = 0x1900;
-        dos21(&r);
-        t[0] = (char)('A' + (r.eax & 0xFF));
-        t[1] = ':';
-        n = 2;
+    n = GetEnvironmentVariableA("TMP", t, sizeof t);
+    if (n == 0 || n >= sizeof t)
+        n = GetEnvironmentVariableA("TEMP", t, sizeof t);
+    if (n == 0 || n >= sizeof t)
+        w32_copy(t, ".", 2);
+    n = GetFullPathNameA(t, sizeof full - 1, full, NULL);
+    if (n == 0 || n >= sizeof full - 1)
+        return 0;
+    if (full[n - 1] != '\\') {
+        full[n++] = '\\';
+        full[n] = 0;
     }
-    if (t[n - 1] != '\\')
-        t[n++] = '\\';
-    t[n] = 0;
     if (size == 0)
         return n + 1;
     if (buf == NULL) {
@@ -378,8 +410,110 @@ DWORD WINAPI GetTempPathA(DWORD size, char *buf)
     }
     if (n >= size)
         return n + 1;
-    w32_copy(buf, t, n + 1);
+    w32_copy(buf, full, n + 1);
     return n;
+}
+
+DWORD WINAPI GetTempPathW(DWORD size, WORD *buf)
+{
+    char a[270];
+    DWORD n;
+    int need;
+    W32T("GetTempPathW");
+
+    if (GetTempPathA(sizeof a, a) == 0)
+        return 0;
+    need = MultiByteToWideChar(0, 0, a, -1, NULL, 0);
+    if (need <= 0)
+        return 0;
+    n = (DWORD)need;
+    if (size == 0 || n > size)
+        return n;
+    if (buf == NULL) {
+        w32_seterr(ERROR_INVALID_PARAMETER);
+        return 0;
+    }
+    MultiByteToWideChar(0, 0, a, -1, buf, need);
+    return n - 1;
+}
+
+/* "<dir>\<up to 3 of prefix>hhhh.TMP" into t, hhhh = num */
+static void tmpname(char *t, DWORD n, const char *prefix,
+                    UINT num)
+{
+    DWORD i;
+
+    for (i = 0; i < 3 && prefix[i]; i++)
+        t[n++] = prefix[i];
+    for (i = 0; i < 4; i++)
+        t[n++] = "0123456789ABCDEF"[(num >> (12 - 4 * i)) & 15];
+    w32_copy(t + n, ".TMP", 5);
+}
+
+UINT WINAPI GetTempFileNameA(const char *dir, const char *prefix,
+                             UINT unique, char *name)
+{
+    char t[300];
+    DWORD n, i, pl = 0;
+    UINT num = unique & 0xFFFF;
+    HANDLE h;
+    W32T("GetTempFileNameA");
+
+    if (dir == NULL || dir[0] == 0 || prefix == NULL ||
+            name == NULL) {
+        w32_seterr(ERROR_INVALID_PARAMETER);
+        return 0;
+    }
+    n = slen(dir);
+    while (pl < 3 && prefix[pl])
+        pl++;
+    if (n + 1 + pl + 8 > 259) {
+        w32_seterr(ERROR_BUFFER_OVERFLOW);
+        return 0;
+    }
+    w32_copy(t, dir, n);
+    if (t[n - 1] != '\\')
+        t[n++] = '\\';
+    if (unique == 0) {
+        num = (UINT)(GetTickCount() & 0xFFFF);
+        if (num == 0)
+            num = 1;
+    }
+    for (i = 0; i < 65535UL; i++) {
+        tmpname(t, n, prefix, num);
+        if (unique != 0)
+            break;
+        h = CreateFileA(t, GENERIC_WRITE, 0, NULL, 1, 0x80, NULL);
+        if (h != INVALID_HANDLE_VALUE) {
+            CloseHandle(h);
+            break;
+        }
+        if (GetLastError() != ERROR_FILE_EXISTS)
+            return 0;
+        num = num == 0xFFFF ? 1 : num + 1;
+    }
+    if (i == 65535UL) {
+        w32_seterr(ERROR_FILE_EXISTS);
+        return 0;
+    }
+    w32_copy(name, t, slen(t) + 1);
+    return num;
+}
+
+UINT WINAPI GetTempFileNameW(const WORD *dir, const WORD *prefix,
+                             UINT unique, WORD *name)
+{
+    char d[270], p[270], a[300];
+    UINT num;
+    W32T("GetTempFileNameW");
+
+    if (name == NULL || !w32_narrow(dir, d) ||
+            !w32_narrow(prefix, p))
+        return 0;
+    num = GetTempFileNameA(d, p, unique, a);
+    if (num)
+        MultiByteToWideChar(0, 0, a, -1, name, 260);
+    return num;
 }
 
 static void mul64_step(DWORD *l, DWORD m)

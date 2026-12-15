@@ -5,7 +5,7 @@
  * MSVCRT.DLL: the scanf family. One engine reads characters from
  * a string or a FILE through two callbacks.
  */
-#include "crt.h"
+#include "CRT.H"
 
 extern double __cdecl strtod(const char *s, char **end);
 extern int __cdecl ungetc(int c, FILE * f);

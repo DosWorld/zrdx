@@ -6,7 +6,7 @@
  * key state, system metrics of the text screen and the OEM
  * character conversions (through the code pages of KERNEL32).
  */
-#include "w32.h"
+#include "W32.H"
 
 #define CP_ACP 0
 #define CP_OEMCP 1
@@ -26,8 +26,6 @@ extern int WINAPI MultiByteToWideChar(UINT, DWORD, const char *,
 extern int WINAPI WideCharToMultiByte(UINT, DWORD, const WORD *,
                                       int, char *, int,
                                       const char *, int *);
-
-W32_ANCHOR;
 
 /* default button of a MB_* type: IDOK, IDABORT, IDYES, ... */
 static int first_button(UINT type)

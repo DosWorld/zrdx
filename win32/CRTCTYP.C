@@ -6,7 +6,7 @@
  * _ctype (index c + 1, 257 entries) and the pointer _pctype are
  * what the ctype macros of compiled programs read.
  */
-#include "crt.h"
+#include "CRT.H"
 
 #define C_UPPER 0x01
 #define C_LOWER 0x02

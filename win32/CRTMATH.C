@@ -5,15 +5,11 @@
  * MSVCRT.DLL: math functions built on those of CRTM.ASM, and the
  * floating point classification and status calls.
  */
-#include "crt.h"
+#include "CRT.H"
 
 extern double __cdecl exp(double x);
 extern double __cdecl sqrt(double x);
 extern double __cdecl crt_expm1(double x);
-
-/* what the compiler expects of a floating point run-time */
-int fltused_;
-char _8087 = 3;
 
 static DWORD hi_of(double x)
 {
@@ -90,14 +86,18 @@ double __cdecl tanh(double x)
     return x < 0 ? -a : a;
 }
 
-extern unsigned crt_status87(void);
-#pragma aux crt_status87 = \
-    "fnstsw ax" \
-    "and eax, 0FFFFh" \
-    value [eax];
+static __inline__ unsigned crt_status87(void)
+{
+    unsigned short sw;
 
-extern void crt_clear87(void);
-#pragma aux crt_clear87 = "fnclex";
+    __asm__ __volatile__("fnstsw %0" : "=am"(sw));
+    return sw;
+}
+
+static __inline__ void crt_clear87(void)
+{
+    __asm__ __volatile__("fnclex");
+}
 
 /* x87 exception flags in the Microsoft bit positions */
 unsigned __cdecl _statusfp(void)

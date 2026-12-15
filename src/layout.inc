@@ -32,7 +32,6 @@ FirstPassupSwitchCode equ MaxSystemSwitchCode + nMaxCallbacks * 4
         VSAlign 16
         DFL ExitStackEnd
         DFL RStackEnd
-        DFL SwapBuffer
         EVSeg BSS16
 
         VSegm EBSS
@@ -65,9 +64,7 @@ DTASize equ 40h
 NTraps3c equ NTraps3
 
         VSegm BSS
-        DFD n_fplists
         DFD Exception0DStack
-        DFD TotalPagesCount
         ; area for default interrupts, exceptions, etc handlers
         DFB FirstTrap3, NTrapsP3 * 4 + 8
         DFB HIntHandlers, 32 * 7

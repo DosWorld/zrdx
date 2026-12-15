@@ -1,10 +1,10 @@
 """Writes a forwarder-only PE DLL (task 211).
 
-Usage: python3 GENFWD.PY KERNEL32.LNK KERNELBA.DLL KERNELBASE.DLL
+Usage: python3 GENFWD.PY KERNEL32.DEF KERNELBA.DLL KERNELBASE.DLL
 
-Every "export Name=..." line of the .LNK file (the source list)
-becomes a forwarder "KERNEL32.Name" in the export table of the
-new DLL; the image has no code and no entry point.
+Every export of the .DEF file (the source list) becomes a
+forwarder "KERNEL32.Name" in the export table of the new DLL; the
+image has no code and no entry point.
 """
 import re
 import struct
@@ -15,9 +15,11 @@ VA = 0x1000
 RAW = 0x200
 
 
-def names(lnk):
-    text = open(lnk).read().replace("\r", "")
-    return sorted(set(re.findall(r"^export (\w+)=", text, re.M)))
+def names(deffile):
+    text = open(deffile).read().replace("\r", "")
+    return sorted(set(re.findall(r"^(\w+)(?: *=.*| +DATA)?$",
+                                 text,
+                                 re.M)) - {"EXPORTS"})
 
 
 def export_table(dll, target, funcs):
@@ -63,13 +65,16 @@ def image(blob):
     return head.ljust(RAW, b"\0") + blob.ljust(size, b"\0")
 
 
+def build(deffile, out, dll):
+    data = image(export_table(dll, "KERNEL32", names(deffile)))
+    with open(out, "wb") as f:
+        f.write(data)
+
+
 def main():
     if len(sys.argv) != 4:
         return 1
-    lnk, out, dll = sys.argv[1:]
-    data = image(export_table(dll, "KERNEL32", names(lnk)))
-    with open(out, "wb") as f:
-        f.write(data)
+    build(*sys.argv[1:])
     return 0
 
 

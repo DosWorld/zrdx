@@ -7,7 +7,7 @@
  * on the faulting stack (K32EXA.ASM), the FS:[0] chain is
  * walked, RaiseException and the unhandled exception filter.
  */
-#include "w32.h"
+#include "W32.H"
 
 #define EXC_COUNT 18
 #define CTX_SIZE 0x2CC
@@ -49,11 +49,13 @@ typedef int (WINAPI * Filter)(ExcPointers *);
 extern char w32_excstubs[];
 extern void __cdecl w32_resume(Context *ctx);
 
-extern DWORD get_cs(void);
-#pragma aux get_cs = \
-    "xor eax, eax" \
-    "mov ax, cs" \
-    value [eax];
+static __inline__ DWORD get_cs(void)
+{
+    DWORD cs;
+
+    __asm__ __volatile__("xor %0, %0\n\tmov %%cs, %w0" : "=r"(cs));
+    return cs;
+}
 
 /* exception number -> NT status, 0 = not hooked */
 static const DWORD codes[EXC_COUNT] = {

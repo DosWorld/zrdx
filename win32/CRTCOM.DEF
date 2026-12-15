@@ -1,0 +1,373 @@
+EXPORTS
+atexit
+_onexit
+__dllonexit
+_cexit
+_c_exit
+exit
+_exit
+abort
+_amsg_exit
+_XcptFilter
+_initterm
+_initterm_e
+__set_app_type
+__p__fmode
+__setusermatherr
+_lock
+_unlock
+__p__commode
+__getmainargs
+__p___initenv
+__p__environ
+__p___argc
+__p___argv
+_controlfp
+_fpreset
+__zrdx_split
+_acmdln DATA
+_wcmdln DATA
+_fmode DATA
+_commode DATA
+_errno
+__doserrno
+malloc
+calloc
+free
+realloc
+_msize
+_expand
+_open
+_close
+_setmode
+_isatty
+_get_osfhandle
+_lseek
+_tell
+_filelength
+_commit
+_read
+_write
+_access
+_unlink
+_chsize
+chsize = _chsize
+rename
+_mkdir
+_rmdir
+_chdir
+_getcwd
+open = _open
+close = _close
+read = _read
+write = _write
+lseek = _lseek
+tell = _tell
+unlink = _unlink
+access = _access
+isatty = _isatty
+setmode = _setmode
+filelength = _filelength
+mkdir = _mkdir
+rmdir = _rmdir
+chdir = _chdir
+getcwd = _getcwd
+__iob_func
+_flsbuf
+_filbuf
+fflush
+_flushall
+fgetc
+fputc
+getc
+putc
+getchar
+putchar
+ungetc
+fread
+fwrite
+fputs
+puts
+fgets
+gets
+fseek
+ftell
+rewind
+feof
+ferror
+clearerr
+_fileno
+setvbuf
+setbuf
+fopen
+_fdopen
+fclose
+_fcloseall
+tmpfile
+tmpnam
+remove
+fileno = _fileno
+_iob DATA
+__p__iob
+vfprintf
+fprintf
+vprintf
+printf
+vsprintf
+sprintf
+_vsnprintf
+_snprintf
+_vscprintf
+_scprintf
+strtoul
+strtol
+atoi
+atol
+strtod
+atof
+sscanf
+fscanf
+scanf
+strlen
+memcpy
+memmove
+memset
+memcmp
+_memicmp
+memchr
+strcpy
+strncpy
+strcat
+strncat
+strcmp
+strncmp
+_stricmp
+_strnicmp
+strcoll
+strxfrm
+strchr
+strrchr
+strstr
+strspn
+strcspn
+strpbrk
+strtok
+_strdup
+_strlwr
+_strupr
+_strrev
+_strset
+_strnset
+_swab
+strerror
+_strerror
+isalpha
+isupper
+islower
+isdigit
+isxdigit
+isspace
+ispunct
+iscntrl
+isalnum
+isprint
+isgraph
+__isascii
+__toascii
+_isctype
+toupper
+tolower
+_toupper
+_tolower
+__pctype_func
+___mb_cur_max_func
+setlocale
+localeconv
+qsort
+bsearch
+srand
+rand
+abs
+labs
+getenv
+_putenv
+system
+_ultoa
+_ltoa
+_itoa
+_fullpath
+_splitpath
+_makepath
+gmtime
+localtime
+mktime
+time
+_ftime
+clock
+difftime
+_tzset
+asctime
+ctime
+strftime
+_strdate
+_strtime
+strdup = _strdup
+stricmp = _stricmp
+strnicmp = _strnicmp
+strlwr = _strlwr
+strupr = _strupr
+strrev = _strrev
+memicmp = _memicmp
+itoa = _itoa
+ltoa = _ltoa
+ultoa = _ultoa
+putenv = _putenv
+swab = _swab
+isascii = __isascii
+toascii = __toascii
+fullpath = _fullpath
+_ctype DATA
+_pctype DATA
+__mb_cur_max DATA
+__p___mb_cur_max
+__lc_codepage DATA
+_timezone DATA
+_daylight DATA
+_tzname DATA
+sqrt
+sin
+cos
+tan
+atan
+atan2
+asin
+acos
+exp
+log
+log10
+pow
+floor
+ceil
+fabs
+fmod
+ldexp
+frexp
+modf
+_CIsin
+_CIcos
+_CItan
+_CIatan
+_CIatan2
+_CIasin
+_CIacos
+_CIexp
+_CIlog
+_CIlog10
+_CIpow
+_CIsqrt
+_CIfmod
+_finite
+_isnan
+_chgsign
+_copysign
+_hypot
+sinh
+cosh
+tanh
+_statusfp
+_clearfp
+_ftol
+hypot = _hypot
+_setjmp3
+_setjmp
+longjmp
+signal
+raise
+towupper
+towlower
+iswupper
+iswlower
+iswalpha
+iswdigit
+iswxdigit
+iswspace
+iswcntrl
+iswalnum
+iswprint
+iswgraph
+iswpunct
+iswctype
+wcslen
+wcscpy
+wcsncpy
+wcscat
+wcsncat
+wcscmp
+wcsncmp
+_wcsicmp
+_wcsnicmp
+wcschr
+wcsrchr
+wcsstr
+wcsspn
+wcscspn
+wcspbrk
+wcstok
+_wcsdup
+_wcslwr
+_wcsupr
+_wcsrev
+wcstod
+wcstol
+wcstoul
+_wtoi
+_wtol
+_wtof
+_itow
+_ltow
+mbstowcs
+wcstombs
+mbtowc
+wctomb
+_vsnwprintf
+vswprintf
+_vscwprintf
+vfwprintf
+vwprintf
+_snwprintf
+swprintf
+_scwprintf
+fwprintf
+wprintf
+fputwc
+putwchar
+fputws
+vfwscanf
+fwscanf
+wscanf
+swscanf
+fgetws
+_wfopen
+_wopen
+__wgetmainargs
+__p___wargv
+__p___wargc
+_wenviron DATA
+_wchdir
+_wgetcwd
+_wgetdcwd
+_wfullpath
+_wmkdir
+_wrmdir
+_wremove
+_wunlink = _wremove
+_wrename
+_wstat
+_stat
+_wutime
+_utime
+_wgetenv
+_wsystem
+_getch
+_getche
+_kbhit

@@ -441,12 +441,7 @@ SwapDisk:
         inc ecx
         mov [OffSwapHand], ecx
         InvalidateTLB
-        or edx, 67h
-        push edx
-        mov esi, esp
-        mov ecx, 1
-        call XFreePages
-        add esp, 4
+        call SwapFreeEdx
         mov eax, 1
         jmp short .done
 .wfail: btr dword [OffSDir1Win], ebp
@@ -456,6 +451,16 @@ SwapDisk:
         SwapLoadWin
         cmp eax, 1
         popad
+        ret
+
+;in: edx = page address; frees that frame
+SwapFreeEdx:
+        or edx, 67h
+        push edx
+        mov esi, esp
+        mov ecx, 1
+        call XFreePages
+        pop edx
         ret
 
 ;in: esi = page number; out: CF=1 no page table, else
@@ -673,7 +678,7 @@ SwapLockPage:
 
 ;PL1 continuation of SwapToPL1: services the fault, then
 ;returns to the faulting instruction by iretd. A failure
-;(no frame even after eviction) is fatal.
+;(no frame, disk error) ends the client on the native host.
         DPROC SwapPL1
         push ss
         pop ds
@@ -693,7 +698,8 @@ SwapLockPage:
         pop ebp
         pop eax
         iretd
-.fatal: ud2
+.fatal:
+        ud2
 
 ;in: [OffSwapCR2]; out: CF=0 page brought back, CF=1 failed
         DPROC SwapService
@@ -723,7 +729,7 @@ SwapLockPage:
         mov ah, 3Fh
         call SwapDisk
         pop ebx
-        jc .fail
+        jc .rfail
         mov eax, [OffSwapIdx]
         or eax, 67h
         mov [PWIN(OffSDir1Win)], eax
@@ -737,6 +743,8 @@ SwapLockPage:
         InvalidateTLB
         mov eax, 1
         jmp short .out
+.rfail: mov edx, ebx                  ;read failed: free the
+        call SwapFreeEdx               ;frame
 .fail:  add esp, 4
 .out0:  xor eax, eax
 .out:   mov byte [OffSwapBusy], 0

@@ -4,8 +4,9 @@
  *
  * Common definitions of the Win32 DLLs (docs/WIN32.MD): types,
  * the calling convention, DOS and DPMI calls and the internal
- * interfaces between the modules. Build rules are in
- * BUILD.BAT: wcc386 -s -ecc -bt=nt, no C runtime.
+ * interfaces between the modules. Built by BUILD.PY with
+ * MinGW-w64 GCC, no C runtime; the DOS and DPMI calls are
+ * inline asm.
  */
 #ifndef W32_H
 #define W32_H
@@ -29,7 +30,9 @@ typedef unsigned UINT;
 #define ERROR_ACCESS_DENIED 5
 #define ERROR_INVALID_HANDLE 6
 #define ERROR_NOT_ENOUGH_MEMORY 8
+#define ERROR_FILE_EXISTS 80
 #define ERROR_INVALID_PARAMETER 87
+#define ERROR_BUFFER_OVERFLOW 111
 #define ERROR_INSUFFICIENT_BUFFER 122
 #define ERROR_ALREADY_EXISTS 183
 #define ERROR_INVALID_ADDRESS 487
@@ -43,68 +46,70 @@ struct dregs {
     DWORD eax, ebx, ecx, edx, esi, edi, cf;
 };
 
-extern void dos21(struct dregs *r);
-#pragma aux dos21 = \
-    "push ebp" \
-    "mov ebp, eax" \
-    "mov eax, [ebp]" \
-    "mov ebx, [ebp + 4]" \
-    "mov ecx, [ebp + 8]" \
-    "mov edx, [ebp + 12]" \
-    "mov esi, [ebp + 16]" \
-    "mov edi, [ebp + 20]" \
-    "push eax" \
-    "sub ah, 71h" \
-    "cmp ah, 1" \
-    "pop eax" \
-    "int 21h" \
-    "mov [ebp], eax" \
-    "mov [ebp + 4], ebx" \
-    "mov [ebp + 8], ecx" \
-    "mov [ebp + 12], edx" \
-    "mov [ebp + 16], esi" \
-    "mov [ebp + 20], edi" \
-    "sbb eax, eax" \
-    "mov [ebp + 24], eax" \
-    "pop ebp" \
-    parm [eax] \
-    modify [eax ebx ecx edx esi edi];
+/*
+ * name(r): one software interrupt with the registers of r; CF
+ * ends up in r->cf. PRE runs before it: for INT 21h with
+ * AH = 71h (LFN) it presets CF, a DOS without the LFN API
+ * leaves it set.
+ */
+#define DR_FUNC(name, pre, insn) \
+static __inline__ void name(struct dregs *r) \
+{ \
+    __asm__ __volatile__( \
+        "push %%ebp\n\tmov %%eax, %%ebp\n\t" \
+        "mov (%%ebp), %%eax\n\tmov 4(%%ebp), %%ebx\n\t" \
+        "mov 8(%%ebp), %%ecx\n\tmov 12(%%ebp), %%edx\n\t" \
+        "mov 16(%%ebp), %%esi\n\tmov 20(%%ebp), %%edi\n\t" \
+        pre insn "\n\t" \
+        "mov %%eax, (%%ebp)\n\tmov %%ebx, 4(%%ebp)\n\t" \
+        "mov %%ecx, 8(%%ebp)\n\tmov %%edx, 12(%%ebp)\n\t" \
+        "mov %%esi, 16(%%ebp)\n\tmov %%edi, 20(%%ebp)\n\t" \
+        "sbb %%eax, %%eax\n\tmov %%eax, 24(%%ebp)\n\t" \
+        "pop %%ebp" \
+        : "+a"(r) : : "ebx", "ecx", "edx", "esi", "edi", \
+        "memory", "cc"); \
+}
 
-extern void dpmi31(struct dregs *r);
-#pragma aux dpmi31 = \
-    "push ebp" \
-    "mov ebp, eax" \
-    "mov eax, [ebp]" \
-    "mov ebx, [ebp + 4]" \
-    "mov ecx, [ebp + 8]" \
-    "mov edx, [ebp + 12]" \
-    "mov esi, [ebp + 16]" \
-    "mov edi, [ebp + 20]" \
-    "int 31h" \
-    "mov [ebp], eax" \
-    "mov [ebp + 4], ebx" \
-    "mov [ebp + 8], ecx" \
-    "mov [ebp + 12], edx" \
-    "mov [ebp + 16], esi" \
-    "mov [ebp + 20], edi" \
-    "sbb eax, eax" \
-    "mov [ebp + 24], eax" \
-    "pop ebp" \
-    parm [eax] \
-    modify [eax ebx ecx edx esi edi];
+DR_FUNC(dos21, "push %%eax\n\tsub $0x71, %%ah\n\t"
+        "cmp $1, %%ah\n\tpop %%eax\n\t", "int $0x21")
+DR_FUNC(dpmi31, "", "int $0x31")
+DR_FUNC(int10, "", "int $0x10")
+DR_FUNC(int2f, "", "int $0x2F")
+
+/* DPMI 0300h real mode call structure */
+typedef struct RmRegs {
+    DWORD edi, esi, ebp, rsv, ebx, edx, ecx, eax;
+    WORD flags, es, ds, fs, gs, ip, cs, sp, ss;
+} RmRegs;
+
+typedef char chk_rmregs[
+    (sizeof(RmRegs) >= 50 && sizeof(RmRegs) <= 52) ? 1 : -1];
+
+/* simulate INT 21h in real mode with ES:EDI = rm, -1 on failure */
+static __inline__ int dpmi_rm21(RmRegs *rm)
+{
+    int rc;
+
+    __asm__ __volatile__("push %%es\n\tpush %%ds\n\tpop %%es\n\t"
+                         "mov $0x300, %%eax\n\tmov $0x21, %%ebx\n\t"
+                         "xor %%ecx, %%ecx\n\tint $0x31\n\t"
+                         "pop %%es\n\tsbb %%eax, %%eax"
+                         : "=&a"(rc), "+D"(rm)
+                         : : "ebx", "ecx", "memory", "cc");
+    return rc;
+}
 
 /*
  * Debug build (-dW32TRACE): every exported function prints its
  * name before it runs, to find where a program stops.
  */
 #ifdef W32TRACE
-extern void w32_trace(const char *text);
-#pragma aux w32_trace = \
-    "push eax" \
-    "mov ah, 9" \
-    "int 21h" \
-    "pop eax" \
-    parm [edx];
+static __inline__ void w32_trace(const char *text)
+{
+    __asm__ __volatile__("push %%eax\n\tmov $9, %%ah\n\t"
+                         "int $0x21\n\tpop %%eax"
+                         : : "d"(text) : "memory", "cc");
+}
 #define W32T(n) w32_trace("<" n ">$")
 #define W32V(tag, v) w32_val(tag "=$", (DWORD)(v))
 extern void w32_val(const char *tag, DWORD v);
@@ -113,19 +118,14 @@ extern void w32_val(const char *tag, DWORD v);
 #define W32V(tag, v)
 #endif
 
-/*
- * wlink drops the relocation table of a DLL that has no fixup
- * and marks it "relocations stripped", which the ZRDX loader
- * cannot place. One initialised pointer to its own address in
- * every DLL forces a table (use W32_ANCHOR once per DLL).
- */
-#define W32_ANCHOR static void *w32_anchor = &w32_anchor
-
 /* kernel32.c */
 extern void w32_seterr(DWORD error);
 extern void w32_zero(void *p, DWORD bytes);
 extern void w32_copy(void *dst, const void *src, DWORD bytes);
 extern char *w32_psp(void);
+
+/* k32str.c: UTF-16 path -> 270 byte buffer, FALSE + error */
+extern BOOL w32_narrow(const WORD *w, char *a);
 
 /* k32file.c: HANDLE = 4 * (DOS handle + 1), objects >= 10000h */
 extern HANDLE w32_hdos(int dos);

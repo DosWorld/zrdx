@@ -5,16 +5,13 @@
  * KERNEL32.DLL: file handles and I/O over DOS (LFN first).
  * A HANDLE is 4 * (DOS handle + 1); kernel objects >= 10000h.
  */
-#include "w32.h"
+#include "W32.H"
 
 #define GENERIC_READ 0x80000000UL
 #define GENERIC_WRITE 0x40000000UL
 #define GENERIC_ALL 0x10000000UL
 #define IOCHUNK 0x40000000UL
 
-extern int WINAPI WideCharToMultiByte(UINT, DWORD, const WORD *,
-                                      int, char *, int,
-                                      const char *, BOOL *);
 extern DWORD WINAPI GetFileAttributesA(const char *);
 
 static HANDLE stdh[3];
@@ -136,12 +133,7 @@ HANDLE WINAPI CreateFileW(const WORD *name, DWORD access,
     char narrow[270];
     W32T("CreateFileW");
 
-    if (name == NULL) {
-        w32_seterr(ERROR_INVALID_PARAMETER);
-        return INVALID_HANDLE_VALUE;
-    }
-    if (!WideCharToMultiByte(0, 0, name, -1, narrow,
-                             sizeof narrow, NULL, NULL))
+    if (!w32_narrow(name, narrow))
         return INVALID_HANDLE_VALUE;
     return CreateFileA(narrow, access, share, sa, disp, flags,
                        tmpl);

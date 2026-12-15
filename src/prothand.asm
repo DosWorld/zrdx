@@ -194,14 +194,6 @@ ExceptionFromNot0:
         retf
 ExceptionFrom0: ;XXX
 FatalExc:
-%ifdef NativeHost
-        cmp dword [ss:esp + 12], OffExceptionReturnIret
-        jne .ordinary
-        cmp word [ss:esp + 16], Code1Selector
-        ; invalid user return must spare the parent
-        je NativeFatalClient
-.ordinary:
-%endif
         cmp byte [esp + 4], 1
         _ifnot jne
 %assign F 12
@@ -299,6 +291,17 @@ L098:
         mov byte [OffPrintToMem], 0
 %endif
         ;Log
+%ifdef NativeHost
+        ; a live client dies alone and the root prints the
+        ; dump; a fault while its exit runs (NC_Dying) takes
+        ; the old exit
+        mov eax, [OffNativeCurrent]
+        test eax, eax
+        jz .exit
+        cmp byte [eax + NC_Dying], 0
+        je NativeFatalClient
+.exit:
+%endif
         mov bx, ROffInt214C
         mov esp, ROffExitStackEnd - NExitPages * 4 - TSFrameSize
         RRT
@@ -771,7 +774,7 @@ SwitcherToVM:
         mov eax, Data0Selector
         mov ds, eax
         db PushWCode
-        dd DGROUP16
+        dw DGROUP16, 0
         mov eax, [OffRMCR0]
         RRT
         mov cr0, eax
@@ -1068,7 +1071,8 @@ AbsSet@105:
 
 ;entry: esp - VM stack, ebx - VM start ip
 SimpleSwitchToVM:
-        mov eax, DGROUP16
+        db 0B8h         ;mov eax, DGROUP16
+        dw DGROUP16, 0
         pushfw
         push ax
         push bx

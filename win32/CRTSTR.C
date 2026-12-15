@@ -4,7 +4,7 @@
  *
  * MSVCRT.DLL: string and memory functions (ISO C, C locale).
  */
-#include "crt.h"
+#include "CRT.H"
 
 static char *tok_save;
 

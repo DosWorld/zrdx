@@ -6,12 +6,10 @@
  * user name, a registry without keys, tokens that are denied
  * and RtlGenRandom (docs/WIN32.MD, task 213).
  */
-#include "w32.h"
+#include "W32.H"
 
 #define ERROR_SUCCESS 0
 #define ERROR_INSUFFICIENT_BUFFER 122
-
-W32_ANCHOR;
 
 extern void WINAPI SetLastError(DWORD error);
 extern DWORD WINAPI GetEnvironmentVariableA(const char *name,

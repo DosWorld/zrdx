@@ -6,7 +6,7 @@
  * start-up vectors (__wgetmainargs). Input is read as bytes; the
  * wide format is narrowed as for printf (CRTWFMT.C).
  */
-#include "crt.h"
+#include "CRT.H"
 
 typedef WORD wchar;
 

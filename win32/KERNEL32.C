@@ -6,19 +6,11 @@
  * API documentation only (docs/WIN32.MD).
  * This file: errors, process, modules, command line.
  */
-#include "w32.h"
-#include "zrdxapi.h"
-
-#undef LoadLibrary
-#undef GetModuleHandle
-#undef GetProcAddress
-#undef FreeLibrary
-#undef GetLastError
+#include "W32.H"
+#include "ZRDXV.H"
 
 extern int WINAPI MultiByteToWideChar(UINT, DWORD, const char *,
                                       int, WORD *, int);
-
-W32_ANCHOR;
 
 static int vok;
 static int minfo;
@@ -55,6 +47,13 @@ static DWORD slen(const char *s)
     while (s[n])
         n++;
     return n;
+}
+
+/* "DPMI?" cannot name a file on Windows, so it marks DOS */
+static int isdpmi(const char *s)
+{
+    return s[0] == 'D' && s[1] == 'P' && s[2] == 'M' &&
+        s[3] == 'I' && s[4] == '?' && s[5] == 0;
 }
 
 static int vendor(void)
@@ -186,6 +185,8 @@ HANDLE WINAPI GetModuleHandleA(const char *name)
         }
         return (HANDLE)mbase;
     }
+    if (isdpmi(name))
+        return (HANDLE)1;
     h = vendor() ?
         zrdx_cz(2, 0, name, zrdx_vp) : 0;
     if (!h) {
@@ -396,13 +397,12 @@ WORD *WINAPI GetCommandLineW(void)
 /* not named DllMain: Watcom then references __DLLstart_ */
 /* x87 control word of a Win32 process: 53 bit precision, all
    exceptions masked */
-extern void fp_init(void);
-#pragma aux fp_init = \
-    "fninit" \
-    "push 27Fh" \
-    "fldcw [esp]" \
-    "pop eax" \
-    modify [eax];
+static __inline__ void fp_init(void)
+{
+    unsigned short cw = 0x27F;
+
+    __asm__ __volatile__("fninit\n\tfldcw %0" : : "m"(cw));
+}
 
 BOOL WINAPI W32Main(HANDLE inst, DWORD reason, LPVOID reserved)
 {

@@ -79,6 +79,14 @@ static void process_tests(void)
     CHECK(k != 0 && k == GetModuleHandleA("kernel32.dll"));
     CHECK(GetModuleHandleA("NOSUCH.DLL") == 0 &&
           GetLastError() == 126);
+    CHECK(GetModuleHandleA("DPMI?") == (HANDLE)1);
+    CHECK(GetModuleHandleA("dpmi?") == 0);
+    CHECK(GetModuleHandleA("DPMI?.DLL") == 0);
+    SetLastError(0);
+    CHECK(GetProcAddress((HANDLE)1, "x") == 0 &&
+          GetLastError() != 0);
+    SetLastError(0);
+    CHECK(!FreeLibrary((HANDLE)1) && GetLastError() != 0);
     CHECK(GetProcAddress(k, "GetVersion") != 0);
     gv = (DWORD(W *)(void))GetProcAddress(k, "GetVersion");
     CHECK(gv() == GetVersion());

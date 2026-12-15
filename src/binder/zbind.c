@@ -1,17 +1,19 @@
 /*
- * ZBIND: ZRDX DOS extender bind utility (16-bit DOS, Win32, POSIX).
+ * ZBIND: ZRDX DOS extender bind utility (dual Win32/DOS, POSIX).
  */
 #include <ctype.h>
 #include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-
-#if defined(__DOS__) || defined(_WIN32) || defined(__NT__)
+#ifdef _WIN32
 #include <conio.h>
+#define READ_KEY() _getch()
+#else
+#define READ_KEY() getchar()
 #endif
 
-#if defined(_WIN32) || defined(__NT__)
+#if defined(_WIN32)
 unsigned long __stdcall GetModuleFileNameA(void *mod, char *buf,
                                             unsigned long size);
 #endif
@@ -196,7 +198,7 @@ static void build_stub_path(const char *stub_name)
 {
     const char *src = NULL;
     size_t prefix = 0, name_len;
-#if defined(_WIN32) || defined(__NT__)
+#if defined(_WIN32)
     char mod_path[512];
     unsigned long n;
 
@@ -223,15 +225,6 @@ static void build_stub_path(const char *stub_name)
     memcpy(stub_path + prefix, stub_name, name_len + 1);
 }
 
-static int read_key(void)
-{
-#if defined(__DOS__) || defined(_WIN32) || defined(__NT__)
-    return getch();
-#else
-    return getchar();
-#endif
-}
-
 static void check_overwrite(const char *path)
 {
     int fd, dos_err, ch;
@@ -250,7 +243,7 @@ static void check_overwrite(const char *path)
            path);
     fflush(stdout);
     for (;;) {
-        ch = read_key();
+        ch = READ_KEY();
         if (ch == 'n' || ch == 'N' || ch == 0x1B || ch == EOF) {
             printf("\nTerminated by user answer\n");
             exit(1);

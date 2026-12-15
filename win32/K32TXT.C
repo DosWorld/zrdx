@@ -7,7 +7,7 @@
  * Extended-A, Greek and Cyrillic; comparison is by code point
  * (after folding with IGNORECASE), not by a locale collation.
  */
-#include "w32.h"
+#include "W32.H"
 
 #define C1_UPPER 1
 #define C1_LOWER 2

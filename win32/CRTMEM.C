@@ -5,7 +5,7 @@
  * MSVCRT.DLL: errno and the memory functions (on the process
  * heap of KERNEL32.DLL).
  */
-#include "crt.h"
+#include "CRT.H"
 
 int crt_errno;
 static int dos_errno;
@@ -75,7 +75,7 @@ void *__cdecl calloc(DWORD count, DWORD size)
         return NULL;
     }
     p = HeapAlloc(GetProcessHeap(), 8,
-                  count * size ? count * size : 1);
+                  count * size != 0 ? count * size : 1);
     if (p == NULL)
         crt_errno = CRT_ENOMEM;
     return p;

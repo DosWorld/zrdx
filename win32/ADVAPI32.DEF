@@ -1,0 +1,11 @@
+EXPORTS
+GetUserNameA
+GetUserNameW
+RegOpenKeyExA
+RegOpenKeyExW
+RegQueryValueExA
+RegQueryValueExW
+RegCloseKey
+OpenProcessToken
+GetTokenInformation
+SystemFunction036

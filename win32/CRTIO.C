@@ -8,9 +8,9 @@
  * CR LF to LF on input (Ctrl-Z ends the file) and LF to CR LF
  * on output.
  */
-#include "crt.h"
+#include "CRT.H"
 
-#define FD_PER 85
+#define FD_PER 255
 #define FD_MAX 512
 #define FD_OPEN 1
 #define FD_TEXT 2
@@ -20,6 +20,7 @@
 #define O_WRONLY 1
 #define O_RDWR 2
 #define O_APPEND 8
+#define O_TEMPORARY 0x40
 #define O_CREAT 0x100
 #define O_TRUNC 0x200
 #define O_EXCL 0x400
@@ -32,12 +33,16 @@ typedef struct FdRec {
     HANDLE h;
     DWORD flags;
     int pending;
+    char *name;
 } FdRec;
 
 typedef struct FdChunk {
     FdRec rec[FD_PER];
     struct FdChunk *next;
 } FdChunk;
+
+typedef char chk_fdchunk[
+    (sizeof(FdChunk) > 4000 && sizeof(FdChunk) <= 4096) ? 1 : -1];
 
 extern int _fmode;
 static FdChunk *fds;
@@ -100,9 +105,17 @@ static FdRec *fdget(int fd)
 void crt_io_free(void)
 {
     FdChunk *c, *n;
+    int i;
 
     for (c = fds; c; c = n) {
         n = c->next;
+        for (i = 0; i < FD_PER; i++)
+            if (c->rec[i].name) {
+                if (c->rec[i].flags & FD_OPEN)
+                    CloseHandle(c->rec[i].h);
+                DeleteFileA(c->rec[i].name);
+                free(c->rec[i].name);
+            }
         free(c);
     }
     fds = NULL;
@@ -143,6 +156,17 @@ int __cdecl _open(const char *path, int oflag, int pmode)
     r->h = h;
     r->pending = 0;
     r->flags = FD_OPEN;
+    r->name = NULL;
+    if (oflag & O_TEMPORARY) {
+        r->name = _fullpath(NULL, path, 0);
+        if (r->name == NULL) {
+            CloseHandle(h);
+            DeleteFileA(path);
+            r->flags = 0;
+            crt_errno = CRT_ENOMEM;
+            return -1;
+        }
+    }
     if (oflag & O_APPEND)
         r->flags |= FD_APPEND;
     if ((oflag & O_BINARY) ? 0 : (oflag & O_TEXT) ? 1
@@ -154,15 +178,19 @@ int __cdecl _open(const char *path, int oflag, int pmode)
 int __cdecl _close(int fd)
 {
     FdRec *r = fdget(fd);
+    BOOL ok;
 
     if (r == NULL)
         return -1;
     r->flags = 0;
-    if (fd > 2 && !CloseHandle(r->h)) {
+    ok = fd <= 2 || CloseHandle(r->h);
+    if (!ok)
         crt_seterr_win(GetLastError());
-        return -1;
-    }
-    return 0;
+    if (r->name && ok)
+        DeleteFileA(r->name);
+    free(r->name);
+    r->name = NULL;
+    return ok ? 0 : -1;
 }
 
 int __cdecl _setmode(int fd, int mode)
@@ -494,4 +522,34 @@ int __cdecl _chsize(int fd, long size)
     zero = 0;
     SetFilePointer(r->h, (long)cur, &zero, 0);
     return 0;
+}
+
+/* console keys by INT 21h: no echo, no Ctrl-C check; an extended
+   key is 0 then its scan code on the next call */
+int __cdecl _getch(void)
+{
+    struct dregs r;
+
+    w32_zero(&r, sizeof r);
+    r.eax = 0x0700;
+    dos21(&r);
+    return (int)(r.eax & 0xFF);
+}
+
+int __cdecl _getche(void)
+{
+    char c = (char)_getch();
+
+    _write(1, &c, 1);
+    return (unsigned char)c;
+}
+
+int __cdecl _kbhit(void)
+{
+    struct dregs r;
+
+    w32_zero(&r, sizeof r);
+    r.eax = 0x0B00;
+    dos21(&r);
+    return (r.eax & 0xFF) != 0;
 }

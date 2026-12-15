@@ -9,7 +9,7 @@
 #ifndef CRT_H
 #define CRT_H
 
-#include "w32.h"
+#include "W32.H"
 #include <stdarg.h>
 
 typedef void (__cdecl * PVFV)(void);
@@ -165,23 +165,25 @@ extern void crt_exit(int code);
 extern void crt_write_err(const char *text);
 extern int crt_atterm(PVFV fn);
 
-extern void crt_fninit(void);
-#pragma aux crt_fninit = "fninit";
+static __inline__ void crt_fninit(void)
+{
+    __asm__ __volatile__("fninit");
+}
 
 /* x87 control word, 16 bits */
-extern unsigned crt_getcw(void);
-#pragma aux crt_getcw = \
-    "push eax" \
-    "fnstcw [esp]" \
-    "pop eax" \
-    "and eax, 0FFFFh" \
-    value [eax];
+static __inline__ unsigned crt_getcw(void)
+{
+    unsigned short cw;
 
-extern void crt_setcw(unsigned cw);
-#pragma aux crt_setcw = \
-    "push eax" \
-    "fldcw [esp]" \
-    "pop eax" \
-    parm [eax];
+    __asm__ __volatile__("fnstcw %0" : "=m"(cw));
+    return cw;
+}
+
+static __inline__ void crt_setcw(unsigned cw)
+{
+    unsigned short w = (unsigned short)cw;
+
+    __asm__ __volatile__("fldcw %0" : : "m"(w));
+}
 
 #endif

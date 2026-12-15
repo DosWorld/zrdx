@@ -5,7 +5,8 @@ allocation fails like a host answering 8001h), links it in
 DOSBox-X and runs fixtures on QEMU through that image:
 N=1 breaks the start-up bind (LOWMEM must print the loader
 error), N=2 breaks the first LoadLibrary (LACK must print ok).
-Needs a CHECK.PY scratch with built fixtures (--fixtures).
+--fixtures is tests/pe of a finished CHECK.PY work tree. R: is
+the own --work folder; bin/ is not used.
 """
 import argparse
 import runpy

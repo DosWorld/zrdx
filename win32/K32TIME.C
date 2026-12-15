@@ -6,7 +6,7 @@
  * time equals it (no time zone information). No 64-bit helpers
  * of a C runtime: values are 16-bit limbs.
  */
-#include "w32.h"
+#include "W32.H"
 
 #define TICKS_DAY 1573040UL
 
@@ -243,53 +243,35 @@ void WINAPI GetSystemTimeAsFileTime(FileTime *ft)
     SystemTimeToFileTime(&st, ft);
 }
 
-extern void int2f(struct dregs *r);
-#pragma aux int2f = \
-    "push ebp" \
-    "mov ebp, eax" \
-    "mov eax, [ebp]" \
-    "int 2Fh" \
-    "pop ebp" \
-    parm [eax] \
-    modify [eax ebx ecx edx esi edi];
-
 /* PIT channel 0 read-back (0xC2): returns (status << 16) | count */
-extern DWORD pit_c2(void);
-#pragma aux pit_c2 = \
-    "pushfd" \
-    "cli" \
-    "mov al, 0C2h" \
-    "out 43h, al" \
-    "in al, 40h" \
-    "shl eax, 16" \
-    "mov edx, eax" \
-    "in al, 40h" \
-    "mov dl, al" \
-    "in al, 40h" \
-    "mov dh, al" \
-    "popfd" \
-    "mov eax, edx" \
-    value [eax] \
-    modify [edx];
+static __inline__ DWORD pit_c2(void)
+{
+    DWORD v;
+
+    __asm__ __volatile__("pushf\n\tcli\n\t"
+                         "mov $0xC2, %%al\n\tout %%al, $0x43\n\t"
+                         "in $0x40, %%al\n\tshl $16, %%eax\n\t"
+                         "mov %%eax, %%edx\n\t"
+                         "in $0x40, %%al\n\tmov %%al, %%dl\n\t"
+                         "in $0x40, %%al\n\tmov %%al, %%dh\n\t"
+                         "popf\n\tmov %%edx, %%eax"
+                         : "=a"(v) : : "edx", "cc");
+    return v;
+}
 
 /* low 32 bits of (hi:lo * 1000) / 1193182 using hardware 32-bit mul/div */
-extern DWORD qpc_to_ms(DWORD lo, DWORD hi);
-#pragma aux qpc_to_ms = \
-    "mov ecx, 1000" \
-    "mul ecx" \
-    "push eax" \
-    "mov ebx, edx" \
-    "mov eax, esi" \
-    "mul ecx" \
-    "add eax, ebx" \
-    "adc edx, 0" \
-    "mov ecx, 1193182" \
-    "div ecx" \
-    "pop eax" \
-    "div ecx" \
-    parm [eax] [esi] \
-    value [eax] \
-    modify [ebx ecx edx];
+static __inline__ DWORD qpc_to_ms(DWORD lo, DWORD hi)
+{
+    __asm__ __volatile__("mov $1000, %%ecx\n\tmul %%ecx\n\t"
+                         "push %%eax\n\tmov %%edx, %%ebx\n\t"
+                         "mov %%esi, %%eax\n\tmul %%ecx\n\t"
+                         "add %%ebx, %%eax\n\tadc $0, %%edx\n\t"
+                         "mov $1193182, %%ecx\n\tdiv %%ecx\n\t"
+                         "pop %%eax\n\tdiv %%ecx"
+                         : "+a"(lo) : "S"(hi)
+                         : "ebx", "ecx", "edx", "cc");
+    return lo;
+}
 
 /* BDA tick count (18.2 Hz), detecting midnight wraps without clearing 0040:0070h */
 static DWORD bda_ticks(void)

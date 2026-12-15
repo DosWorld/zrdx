@@ -20,7 +20,7 @@
         db "can't open EXE$"
         LByte AlreadyVMEM
 %ifdef NativeHost
-        db 'native host needs direct VCPI/XMS/RAW ownership$'
+        db 'DPMI host or V86 present, only a PE can run on it$'
 %else
         db 'already in V86 mode without VCPI or DPMI$'
 %endif
@@ -255,7 +255,9 @@ RoleCheck@172:
 ;Host role, ds = es = PSP. If the first token of the command tail
 ; names a PE file, the tail becomes "<own path> /#R <old tail>":
 ; the
-;host then runs itself as the client role (task 172).
+;host then runs itself as the client role (task 172). With a
+;foreign DPMI host present the tail becomes "/#R <old tail>" and
+;CF is set: the caller restarts as the client on that host.
 PEWrap@172:
         mov si, 81h
 .sp:    lodsb
@@ -322,7 +324,10 @@ PEWrap@172:
         or si, si
         jnz .pe
 .none:  ret
-.pe:    mov es, [2Ch]
+.pe:    mov ax, 1687h
+        int 2Fh
+        mov bp, ax
+        mov es, [2Ch]
         xor di, di
         xor ax, ax
         cld
@@ -343,8 +348,11 @@ PEWrap@172:
         jmp .fail
 .pld:   mov cx, di
         sub cx, si
-        mov bx, cx
-        add bx, 5
+        test bp, bp
+        jnz .own
+        xor cx, cx
+.own:   mov bx, cx
+        add bx, 6
         xor ax, ax
         mov al, [80h]
         mov dx, ax
@@ -379,8 +387,11 @@ PEWrap@172:
         stosw
         mov al, 'R'
         stosb
+        mov al, ' '
+        stosb
         push es
         pop ds
+        cmp bp, 1
         ret
 .fail:  mov si, ROffPEWrapEM
         jmp RInitError
@@ -453,28 +464,50 @@ CriticalInitVCPI@167:
         push 0FAh
         push di
         mov [ROffPatchPoint8 + PSP - 2], di
-
+%endif
+        ; zero tail FirstZeroInit..LastInit through a shifted
+        ; segment: its end is above 64 KB (kernel is copied
+        ; only up to FirstZeroInit)
+FZDest equ WinSize + 1000h + (OffFirstZeroInit - KernelBase)
+%if FZDest > 10000h || (FZDest & 0Fh) != 0
+%error kernel copy end does not fit the 16-bit window
+%endif
+%if (OffLastInit - OffFirstZeroInit) > 0FFFFh
+%error zero tail does not fit one segment
+%endif
+        cld
+        mov ax, dx
+        add ax, (WinSize + 1000h + (OffFirstZeroInit \
+                - KernelBase)) / 16
+        mov es, ax
+        xor di, di
+        xor eax, eax
+        mov cx, (OffLastInit - OffFirstZeroInit) / 4
+        rep stosd
+%ifndef NativeHost
         mov cx, 4
-        mov di, ROffLDT + PSP + 17 * 8
+        mov di, (OffLDT - OffFirstZeroInit) + 17 * 8
         _do
         xor eax, eax
         pop ax
         shl eax, 4
-        mov [di + 2], eax
-        pop word [di + 5]
-        pop word [di]
+        mov [es:di + 2], eax
+        pop word [es:di + 5]
+        pop word [es:di]
         add di, 8
         _enddo loop
         ; set bitmask for allocated descriptors
         mov byte [ROffLDTFree + (16 / 8) + PSP], 11110b
 %endif
+        mov es, dx
         ; skip first page and
-        mov di, WinSize + 1000h + (OffLastInit - KernelBase) - 4
-        mov si, OffProtectedStart + (OffLastInit - KernelBase) \
-                + PSP - 4
+        mov di, WinSize + 1000h + (OffFirstZeroInit \
+                - KernelBase) - 4
+        mov si, OffProtectedStart + (OffFirstZeroInit \
+                - KernelBase) + PSP - 4
         std
         xor eax, eax
-        mov cx, (OffLastInit - KernelBase) / 4
+        mov cx, (OffFirstZeroInit - KernelBase) / 4
         ;move dpmi kernel up to page aligned location
         rep movsd         ;move server code to new location
         mov di, WinSize + 1000h - 4
@@ -776,7 +809,6 @@ AllocAndMove@167:
         ret
 
 %endif
-        .8086
 ;RInitMemError:
 ; ---------------------------------- startup
 ; ----------------------------------
@@ -838,6 +870,7 @@ cpu 386
         and ax, 0F00h
 EndCPUDetect@167:
         mov [ROffCPUType + PSP], ah
+FrontEnv@172:
         xor di, di
         cld
         xor ax, ax
@@ -887,6 +920,7 @@ RInitError:
         pop ds
 %ifdef NATIVEPE
         call PEWrap@172
+        jc FrontEnv@172
 %endif
 %endif
 %ifdef CLIENTROLE

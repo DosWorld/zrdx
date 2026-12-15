@@ -5,7 +5,7 @@
  * KERNEL32.DLL: kernel objects (events) in chunks of small
  * records.
  */
-#include "w32.h"
+#include "W32.H"
 
 #define KO_PER 680
 #define OBJBASE 0x10000UL

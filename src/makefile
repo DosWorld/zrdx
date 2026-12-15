@@ -5,28 +5,32 @@
 #   objects),
 #   Open Watcom 1.9 or later: wmake, wlink, wcc, wcc386, wcl,
 #   wcl386. Set the WATCOM environment variable.
-#   UPX (packs the stubs, zconf.exe and zbind.exe).
+#   UPX (packs the stubs and the tools).
+#   The dual tools (zbind, zconf, aligner) are built first by the
+#   host script MKTOOLS.PY (MinGW-w64 i686): ZBIND0.EXE,
+#   ZCONF0.EXE and ALIGN0.EXE. They run here under zrdxdpmi.exe,
+#   which needs KERNEL32.DL and MSVCRT.DL: the makefile copies
+#   them from ..\bin into this directory.
 #
 # Usage:
-#   wmake                      build binder\zbind.exe,
-#                              binder\zbind32w.exe, zconf.exe,
-#                              zconf32w.exe, zrdxdpmi.exe (host +
+#   python MKTOOLS.PY          build ZBIND0/ZCONF0/ALIGN0.EXE
+#   wmake                      build binder\zbind.exe, zconf.exe,
+#                              aligner.exe (dual Win32 + DOS,
+#                              stub-pmx bound), zrdxdpmi.exe (host +
 #                              PE loader) and the stubs
 #                              (stub-le.exe, stub-pe.exe,
 #                              stub-pmx.exe, stub-rdf.exe) in
-#                              binder\. On Windows, run build.bat
-#                              or pass HOSTCC="wcl386 -zq -ox -bt=nt -l=nt".
+#                              binder\. On Windows, run build.bat.
 #   Stubs are packed to 14 KB, stub-pmx to 18 KB; see
 #   docs/BUILD.MD.
-#   wmake install              copy binder\ tools/stubs, zconf.exe,
-#                              zconf32w.exe and zrdxdpmi.exe to
-#                              ..\bin
+#   wmake install              copy binder\ tools/stubs, zconf.exe
+#                              and zrdxdpmi.exe to ..\bin
 #   wmake clean                remove intermediate files and
 #                              built programs
 #
-# zbind.exe and zbind32w.exe read the stubs (stub-le.exe,
-# stub-pe.exe, stub-pmx.exe, stub-rdf.exe) from the directory
-# where zbind itself lives, so they must be copied together.
+# zbind.exe reads the stubs (stub-le.exe, stub-pe.exe,
+# stub-pmx.exe, stub-rdf.exe) from the directory where zbind
+# itself lives, so they must be copied together.
 #
 # Settings of a bound program (zconf) are stored in the last
 # 14 bytes of the program (signature "ZRDX", written by zbind),
@@ -35,119 +39,106 @@
 NASMOPT = -O9
 NASM    = nasm $(NASMOPT) -f obj
 WLINK   = wlink option quiet
-WCC     = wcc -zq -fr -ox -ml -bt=dos
-WCC386  = wcc386 -zq -fr -ox -bt=nt
-WCL     = wcl -zq -ox
-WCL386  = wcl386 -zq -ox -bt=nt -l=nt
-HOSTCC  = $(WCL) -ml
 UPX     = upx --8086 --ultra-brute --no-lzma --overlay=strip
-STUB    = zrdxu.exe
-PESTUB  = zrdxpu.exe
-PMXSTUB = zrdxpmu.exe
-RDFSTUB = zrdxru.exe
-# Binder requires whole 512-byte pages; round the old 29384
-# ceiling down.
-STUBSZ  = 29184
+UPXPE   = upx -9 --strip-relocs=0
 # User-approved 14 KB packed-file ceiling; runtime limits are
 # unchanged.
 PSTUBSZ = 14336
 # Approved 2026-11-05: stub-pmx (PE DLL service) only, 36 pages;
 # 37 pages (18944) approved 2026-11-11 for TLS callbacks and
-# DLLs; 38 pages (19456) for .ZLL -> .DLL lookup.
+# DLLs; 38 pages (19456) for .DL -> .DLL lookup.
 PMXSZ   = 19456
 
 # A failed command must not make wmake ask "Should this file be
 # deleted [Yes/No]" (a batch hangs on it): erase the target.
 .ERASE
 
-all: binder\zbind.exe binder\zbind32w.exe zconf.exe zconf32w.exe &
-	zrdxdpmi.exe binder\stub-le.exe binder\stub-pe.exe &
-	binder\stub-pmx.exe binder\stub-rdf.exe .SYMBOLIC
+# The stubs are padded and the tools are bound by zrdxdpmi.exe
+# (it runs the PE tools ALIGN0.EXE and ZCONF0.EXE).
+ALIGN = zrdxdpmi.exe align0.exe
+BIND  = binder\zbind.exe -c -y -pmx
+SELF  = zrdxdpmi.exe binder\zbindp.exe -c -y -pmx
+B0    = zrdxdpmi.exe zconf0.exe /B0
 
-# Targets compiled/linked by Open Watcom before UPX packing
-# (used by build.bat when UPX runs on the host).
-unpacked: binder\zbind.exe binder\zbind32w.exe zconf.exe &
-	zconf32w.exe zrdxdpmi.exe aligner.exe align32w.exe &
-	zrdx0.exe zrdxpe0.exe zrdxpm0.exe zrdxrdf0.exe .SYMBOLIC
+all: zrdxdpmi.exe binder\stub-le.exe binder\stub-pe.exe &
+	binder\stub-pmx.exe binder\stub-rdf.exe binder\zbind.exe &
+	zconf.exe aligner.exe kernel32.dl msvcrt.dl .SYMBOLIC
 
-align32w.exe: aligner\aligner.c
-	$(WCL386) -fe=align32w.exe aligner\aligner.c
+# Targets built before UPX packing (build.bat on a Windows host
+# packs, aligns and binds natively, see mkwin.py).
+unpacked: zrdxdpmi.exe zrdx0.exe zrdxpe0.exe zrdxpm0.exe &
+	zrdxrdf0.exe kernel32.dl msvcrt.dl .SYMBOLIC
 
-zcfg16.obj: zcfg.c zcfg.h
-	$(WCC) -fo=zcfg16.obj zcfg.c
+kernel32.dl: ..\bin\kernel32.dl
+	copy ..\bin\kernel32.dl kernel32.dl
 
-zcfg32.obj: zcfg.c zcfg.h
-	$(WCC386) -fo=zcfg32.obj zcfg.c
+msvcrt.dl: ..\bin\msvcrt.dl
+	copy ..\bin\msvcrt.dl msvcrt.dl
 
-zbind16.obj: binder\zbind.c zcfg.h
-	$(WCC) -fo=zbind16.obj binder\zbind.c
+# Padded stubs: the packed stub, aligned to its size limit.
+binder\stub-le.exe: zrdxu.exe zrdxdpmi.exe align0.exe &
+		kernel32.dl msvcrt.dl
+	copy zrdxu.exe binder\stub-le.exe
+	$(ALIGN) binder\stub-le.exe $(PSTUBSZ)
 
-zbind32.obj: binder\zbind.c zcfg.h
-	$(WCC386) -fo=zbind32.obj binder\zbind.c
+binder\stub-pe.exe: zrdxpu.exe zrdxdpmi.exe align0.exe &
+		kernel32.dl msvcrt.dl
+	copy zrdxpu.exe binder\stub-pe.exe
+	$(ALIGN) binder\stub-pe.exe $(PSTUBSZ)
 
-zconf16.obj: zconf.c zcfg.h
-	$(WCC) -fo=zconf16.obj zconf.c
+binder\stub-pmx.exe: zrdxpmu.exe zrdxdpmi.exe align0.exe &
+		kernel32.dl msvcrt.dl
+	copy zrdxpmu.exe binder\stub-pmx.exe
+	$(ALIGN) binder\stub-pmx.exe $(PMXSZ)
 
-zconf32.obj: zconf.c zcfg.h
-	$(WCC386) -fo=zconf32.obj zconf.c
+binder\stub-rdf.exe: zrdxru.exe zrdxdpmi.exe align0.exe &
+		kernel32.dl msvcrt.dl
+	copy zrdxru.exe binder\stub-rdf.exe
+	$(ALIGN) binder\stub-rdf.exe $(PSTUBSZ)
 
-binder\zbind.exe: zbind16.obj zcfg16.obj
-	$(WCL) -ml -bt=dos -fe=binder\zbind.exe zbind16.obj zcfg16.obj
-	-$(UPX) binder\zbind.exe
+# The dual tools: the packed PE tool bound with stub-pmx (zbind
+# binds itself; the stubs are next to binder\zbind.exe).
+binder\zbind.exe: binder\zbindp.exe binder\stub-le.exe &
+		binder\stub-pe.exe binder\stub-pmx.exe &
+		binder\stub-rdf.exe zconf0.exe &
+		kernel32.dl msvcrt.dl
+	$(SELF) binder\zbindp.exe binder\zbind.exe
+	$(B0) binder\zbind.exe
 
-binder\zbind32w.exe: zbind32.obj zcfg32.obj
-	$(WCL386) -fe=binder\zbind32w.exe zbind32.obj zcfg32.obj
+zconf.exe: zconfp.exe binder\zbind.exe zconf0.exe
+	$(BIND) zconfp.exe zconf.exe
+	$(B0) zconf.exe
 
-binder\stub-le.exe: $(STUB)
-	copy $(STUB) binder\stub-le.exe
+aligner.exe: alignp.exe binder\zbind.exe zconf0.exe
+	$(BIND) alignp.exe aligner.exe
+	$(B0) aligner.exe
 
-binder\stub-pe.exe: $(PESTUB)
-	copy $(PESTUB) binder\stub-pe.exe
+# UPX-packed PE copies of the tools (packed before binding).
+binder\zbindp.exe: zbind0.exe
+	-del binder\zbindp.exe
+	$(UPXPE) -o binder\zbindp.exe zbind0.exe
 
-binder\stub-pmx.exe: $(PMXSTUB)
-	copy $(PMXSTUB) binder\stub-pmx.exe
+zconfp.exe: zconf0.exe
+	-del zconfp.exe
+	$(UPXPE) -o zconfp.exe zconf0.exe
 
-binder\stub-rdf.exe: $(RDFSTUB)
-	copy $(RDFSTUB) binder\stub-rdf.exe
+alignp.exe: align0.exe
+	-del alignp.exe
+	$(UPXPE) -o alignp.exe align0.exe
 
-zconf.exe: zconf16.obj zcfg16.obj
-	$(WCL) -ml -bt=dos -fe=zconf.exe zconf16.obj zcfg16.obj
-	-$(UPX) zconf.exe
-
-zconf32w.exe: zconf32.obj zcfg32.obj
-	$(WCL386) -fe=zconf32w.exe zconf32.obj zcfg32.obj
-
-aligner.exe: aligner\aligner.c
-	$(HOSTCC) -fe=aligner.exe aligner\aligner.c
-
-zrdx.exe: zrdx0.exe aligner.exe makefile
-	copy zrdx0.exe zrdx.exe
-	aligner.exe zrdx.exe $(STUBSZ)
-
-zrdxu.exe: zrdx0.exe aligner.exe makefile
+zrdxu.exe: zrdx0.exe
 	-del zrdxu.exe
 	$(UPX) -o zrdxu.exe zrdx0.exe
-	aligner.exe zrdxu.exe $(PSTUBSZ)
 
-zrdxpe.exe: zrdxpe0.exe aligner.exe makefile
-	copy zrdxpe0.exe zrdxpe.exe
-	aligner.exe zrdxpe.exe $(STUBSZ)
-
-zrdxrdf.exe: zrdxrdf0.exe aligner.exe makefile
-	copy zrdxrdf0.exe zrdxrdf.exe
-	aligner.exe zrdxrdf.exe $(STUBSZ)
-
-zrdxpu.exe: zrdxpe0.exe aligner.exe makefile
+zrdxpu.exe: zrdxpe0.exe
 	-del zrdxpu.exe
 	-del zrdxpm0.exe
 	-del zrdxpmu.exe
 	$(UPX) -o zrdxpu.exe zrdxpe0.exe
-	aligner.exe zrdxpu.exe $(PSTUBSZ)
 
-zrdxpmu.exe: zrdxpm0.exe aligner.exe makefile
+zrdxpmu.exe: zrdxpm0.exe
 	-del zrdxpmu.exe
 	$(UPX) -o zrdxpmu.exe zrdxpm0.exe
-	aligner.exe zrdxpmu.exe $(PMXSZ)
 
 zrdxpm0.exe: zrdxpm.obj
 	$(WLINK) name zrdxpm0.exe format dos file zrdxpm.obj
@@ -155,10 +146,9 @@ zrdxpm0.exe: zrdxpm.obj
 zrdxpe0.exe: zrdxpe.obj
 	$(WLINK) name zrdxpe0.exe format dos file zrdxpe.obj
 
-zrdxru.exe: zrdxrdf0.exe aligner.exe makefile
+zrdxru.exe: zrdxrdf0.exe
 	-del zrdxru.exe
 	$(UPX) -o zrdxru.exe zrdxrdf0.exe
-	aligner.exe zrdxru.exe $(PSTUBSZ)
 
 # Product: host + PE loader + DLL service in one image
 zrdxdpmi.exe: zrdxnp.obj
@@ -233,29 +223,21 @@ zrdxrdf.obj: zrdxrdf.asm prot.inc segdefs.asm layout.inc &
 	swapmm.asm segend.asm
 	$(NASM) zrdxrdf.asm -o zrdxrdf.obj
 
-install: binder\zbind.exe binder\zbind32w.exe zconf.exe zconf32w.exe &
-	zrdxdpmi.exe binder\stub-le.exe binder\stub-pe.exe &
-	binder\stub-pmx.exe binder\stub-rdf.exe .SYMBOLIC
+install: .SYMBOLIC
 	copy binder\zbind.exe ..\bin\zbind.exe
-	copy binder\zbind32w.exe ..\bin\zbind32w.exe
 	copy binder\stub-le.exe ..\bin\stub-le.exe
 	copy binder\stub-pe.exe ..\bin\stub-pe.exe
 	copy binder\stub-pmx.exe ..\bin\stub-pmx.exe
 	copy binder\stub-rdf.exe ..\bin\stub-rdf.exe
 	copy zconf.exe ..\bin\zconf.exe
-	copy zconf32w.exe ..\bin\zconf32w.exe
 	copy zrdxdpmi.exe ..\bin\zrdxdpmi.exe
 
 clean: .SYMBOLIC
 	-del *.obj
-	-del zbind*.obj
-	-del zconf*.obj
-	-del zcfg*.obj
 	-del *.err
 	-del *.map
 	-del *.o
 	-del zrdx0.exe
-	-del zrdx.exe
 	-del zrdxu.exe
 	-del zrdxpe.exe
 	-del zrdxrdf.exe
@@ -266,12 +248,15 @@ clean: .SYMBOLIC
 	-del zrdxrdf0.exe
 	-del zrdxru.exe
 	-del aligner.exe
-	-del align32w.exe
+	-del alignp.exe
 	-del zconf.exe
-	-del zconf32w.exe
+	-del zconfp.exe
+	-del *0.exe
+	-del kernel32.dl
+	-del msvcrt.dl
 	-del zrdxdpmi.exe
 	-del binder\zbind.exe
-	-del binder\zbind32w.exe
+	-del binder\zbindp.exe
 	-del binder\stub-le.exe
 	-del binder\stub-pe.exe
 	-del binder\stub-pmx.exe

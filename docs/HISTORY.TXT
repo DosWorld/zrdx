@@ -515,3 +515,336 @@ chronological order.
 [T65] HDD seed removed, docs, review (2026-12-13)
   - Deleted assets/hdd-fd14.img; docs/BUILD.MD, ZRCFG.PY and
     QPE.PY describe the floppy scheme; review found no issues.
+
+[T66] MoveFileExA/MoveFileExW (2026-12-13)
+  - K32FS.C: MoveFileExA is the core (flags 1 and 8), MoveFileA
+    calls it; replace renames the old target to <dir>ZRnnnn.$$$
+    and renames it back if the move fails. Request: RTools.
+
+[T67] w32_narrow helper for *W wrappers (2026-12-13)
+  - K32STR.C; CreateFileW, FindFirstFileW, Get/SetFile-
+    AttributesW and the new W functions use it.
+
+[T68] GetTempPathA rules fixed (2026-12-13)
+  - TMP, TEMP, then the current directory; full path via
+    GetFullPathNameA, trailing backslash (was TEMP first and
+    the drive root).
+
+[T69] GetTempPathW, GetTempFileNameA/W (2026-12-13)
+  - PPPhhhh.TMP, CREATE_NEW loop from GetTickCount for
+    unique = 0; exports added, KERNELBA.DLL regenerated.
+
+[T70] _O_TEMPORARY and _wopen (2026-12-13)
+  - CRTIO.C: FdRec keeps the full path (_fullpath); _close
+    and DLL detach delete the file. FD_PER 255 (FdChunk 4084
+    bytes). _wopen in CRTWFS.C, exported by MSVCRT/UCRTBASE.
+
+[T71] fopen mode hints (2026-12-13)
+  - parse_mode: 'D' = O_TEMPORARY (ignored by _fdopen);
+    'T','S','R','N','c','n' ignored.
+
+[T72] Tests, docs, bin/ release (2026-12-13)
+  - tests/win32/TTMP.C + TTMP.LNK + TESTTMP.PY (hidden
+    DOSBox-X): "TMP: ok"; TWFS/TOPT unbound still ok.
+  - Review fixes: temp name stored as a full path (chdir case
+    tested), open temp files deleted at DLL detach, MoveFileEx
+    flags checked first.
+  - Export counts: KERNEL32/KERNELBA 172, MSVCRT 369,
+    UCRTBASE 394 (README.MD, WIN32.MD, BUILD.MD). bin/
+    KERNEL32, KERNELBA, MSVCRT, UCRTBASE.DLL replaced.
+
+[T73] Test of the MoveFileExA rollback (2026-12-13)
+  - TTMP.C: source on drive U: (TESTTMP.PY mounts it), target
+    exists, flag 1: error 17, target and source unchanged, no
+    ZR*.$$$ left. Closes B17.
+
+[T74] SWAPRUN.PY up to date (2026-12-13)
+  - PSTUBSZ/PMXSZ read from the copied makefile + 1536;
+    assets/RLINK.EXE copied. SWAPT/F/C/K/N PASS on RAW and
+    XMS (native host too). Closes B13.
+
+[T75] MinGW host build of zbind, zconf, aligner (2026-12-13)
+  - src/MKTOOLS.PY builds ZBIND0/ZCONF0/ALIGN0.EXE (PE32,
+    imports KERNEL32 + MSVCRT only); zcfg.c lost its 16-bit
+    DOS backend; zbind prompt uses getchar() (B19).
+
+[T76] Self-binding of the dual tools (2026-12-13)
+  - Order: MKTOOLS.PY, wmake all, src/PACK.BAT (pad stubs
+    with zrdxdpmi ALIGN0, zbind binds itself, zconf and
+    aligner, /B0), wmake install; PACK.BAT because zrdxdpmi
+    fails under wmake (B18). zbind32w/zconf32w/align32w
+    removed; tests/build/IMPCHK.PY checks the imports.
+    Stubs byte-identical to the previous ones.
+
+[T77] Docs: one dual zbind.exe / zconf.exe (2026-12-13)
+  - ZLL.MD, BUILD.MD (MinGW required, 386), SDK.MD,
+    README.MD, WIN32.MD.
+
+[T78] Bound images tested on any host (2026-12-13)
+  - TESTWFS.PY and TESTZLL.PY bind and configure with the
+    dual tools inside DOSBox-X: "wfs OK", "zll OK" on macOS.
+    Closes B16.
+
+[B20] Unpacked stub build option stays removed (2026-12-13)
+  - User decision: no "wmake STUB=zrdx.exe ..." variants;
+    only the UPX-packed padded stubs are built (T75/T76).
+
+[T79] Win32 DLL assembly and exports for MinGW (2026-12-13)
+  - *.ASM: section .text for nasm -f win32; *.LNK -> *.DEF
+    (UCRTBASE = CRTCOM.DEF + UCRTBASE.DEF, DATA exports kept);
+    GENFWD.PY reads KERNEL32.DEF.
+
+[T80] Win32 DLL C sources for GCC (2026-12-13)
+  - #pragma aux -> 17 inline-asm helpers (DR_FUNC for
+    dos21/dpmi31/int10/int2f, shared dpmi_rm21 in W32.H);
+    win32/ZRDXV.H wraps the vendor API for GCC; Watcom
+    leftovers (_8087, fltused_, W32_ANCHOR) removed.
+
+[T81] Host build of the DLLs (2026-12-13)
+  - win32/BUILD.PY (MinGW, reproducible, ImageBase
+    10000000h); BUILD.BAT calls it; CHECK.PY and mkwin.py
+    build on the host; test programs stay Open Watcom.
+
+[T82] MinGW DLL qualification and release (2026-12-13)
+  - Export name sets and import lists equal the Watcom
+    builds; wfs/zll/TMP OK; tests/win32 campaign same as
+    before. Review fix: RUN.BAT linked TTMP with LNK.BAT
+    (no imports) -> wlink @TTMP.LNK; CHECK.PY mounts U: for
+    the cross-drive case; TTMP runs after the MSVCRT.DLL
+    copy and its temp path checks no longer assume drive
+    T: (36/36 OK in CHECK.PY). bin/*.DLL replaced (KERNEL32 54272,
+    MSVCRT 71680 bytes). llvm-objdump reads them: closes B15.
+
+[B03] RLINK-linked RDF cases T06/T24 dropped (2026-12-13)
+  - User decision: removed from the "one"/"chk" lists in
+    tests/rdf/BUILD.BAT and RUN.BAT; T06R/T24R stay.
+    docs/BUILD.MD: CHECK.PY now passes.
+
+[T83] MSVCRT _getch, _getche, _kbhit (2026-12-13)
+  - CRTIO.C via INT 21h AH=07h/0Bh; exports MSVCRT 372,
+    UCRTBASE 397; zbind prompt is one key again (_getch on
+    _WIN32, getchar on POSIX). tests/win32/TGETCH.C reads a
+    redirected key file. CHECK.PY: PASS (37/37 win32 cases,
+    no RDF failures after B03). Closes B19.
+
+[B12] MATRIX.PY passes again (2026-12-13)
+  - With B03 closed CHECK.PY passes. "verify vcpi" broke on
+    the dual zbind (GP fault under DOSBox-X VCPI): VERIFY.PY
+    --build-only now builds in the XMS profile. All steps
+    PASS: native/verify/bound RAW, XMS, VCPI (QEMU), SIZES.
+
+[T84] zrdxdpmi under wmake reproduced (2026-12-13)
+  - wmake exposes no DPMI host (1687h unchanged, CR0.PE=0).
+    Direct spawn: PEWrap wrote "/#R" without a space before a
+    tail with no leading blank ("/#RT1.EXE"), so the child ran
+    as a second host. "command /c": GP fault dump in the root
+    EXEC (exit stack reused by PM-to-RM frames). Lost
+    errorlevel with "command /c" is DOSBox-X behaviour.
+
+[T85] zrdxdpmi fixes (2026-12-13)
+  - realinit.asm: "/#R " with a space; with a foreign DPMI
+    host a PE restarts as its client (FrontEnv@172), non-PE
+    gets "DPMI host or V86 present, only a PE can run on it".
+    nathost.asm: NativeRootExec runs on its own SP (B21).
+    segdefs.asm: IText16 2650 (SWAP 2757). Closes B18.
+
+[T86] Tests: zrdxdpmi under wmake and HDPMI32 (2026-12-13)
+  - TESTTMP.PY: wmake direct/command /c/exit code and
+    resident HDPMI32 (PE exit code, non-PE message 255).
+    CHECK.PY PASS (37/37 win32), MATRIX "matrix OK",
+    SWAPRUN "swap OK", TESTWFS/TESTZLL/TESTTMP OK.
+
+[T87] Build again in one wmake run (2026-12-13)
+  - makefile pads the stubs (zrdxdpmi ALIGN0) and binds
+    zbind/zconf/aligner; PACK.BAT and sizes.bat removed;
+    CHECK.PY runs wmake all + install. bin/: zrdxdpmi.exe,
+    zbind.exe, zconf.exe refreshed (stubs unchanged).
+
+[T88] Client fault under zrdxdpmi (B21) (2026-12-14)
+  - A client fault ends in NativeFatalClient (exit FFh, no
+    dump); FatalExc1 runs only without a current client or on
+    a ring-0 fault. The root survived a faulting PE and COM
+    client, directly and under wmake. The T85 wmake mechanism
+    stays inferred (not traced).
+[T89] Own stack for NativeRootExec (2026-12-14)
+  - nathost.asm: DFB NativeStack, 256 in BSS16 (virtual, +256
+    bytes of DOS memory); SP = ROffNativeStack + 256.
+[T90] Test: faulting clients (2026-12-14)
+  - TESTTMP.PY F0-F3: TFLT.C (HLT PE) and FCH32.COM (UD2 from
+    tests/dpmi/OWNCHLD.ASM -DFATAL=1), directly and under
+    wmake; no dump, nonzero errorlevel, no hang.
+[T91] BUILD.MD: EXEC stack paragraph (2026-12-14)
+[T92] Segment usage per build measured (2026-12-14)
+  - Numbers recorded in B14 and B22; B21 closed.
+
+[T93] Segment budget headroom (B14, B22) (2026-12-14)
+  - segdefs.asm native budgets: Text 15536 (SWAP 18000),
+    Text16 1168 (1232), IText16 1392 (1520), PE host IText16
+    2688 (2800). SWAPFAIL fits (17974/18000); bound stubs
+    unchanged; zrdxdpmi.exe 34752 -> 34832. D09ABI.MD,
+    BUILD.MD updated. Native SWAPR then hung: B25.
+[T94] Python sources within 65 columns (B23) (2026-12-14)
+  - 16 .PY files rewrapped; AST identical except docstring
+    whitespace; all .PY CRLF.
+[T95] Reproducible dual tools (B24) (2026-12-14)
+  - Cause: MinGW PE TimeDateStamp (+checksum). MKTOOLS.PY
+    links with --no-insert-timestamp; two builds identical.
+  - Final CHECK.PY PASS (xms, 95 ok lines); bin/ zrdxdpmi.exe,
+    zbind.exe, zconf.exe refreshed, stubs unchanged.
+
+[T96] Native SWAPR hang (B25) (2026-12-14)
+  - A swap read failure ran ud2 in SwapPL1 at PL1; the native
+    host idled in real mode. The exact path to the idle
+    (1050:0062) was not traced (agent stopped early).
+[T97] Native swap read failure ends the client (2026-12-14)
+  - swapmm.asm: SwapPL1 jumps to NativeFatalClient when a
+    native client is current (exit FFh, swap file deleted);
+    SwapService frees the frame on a read error (SwapFreeEdx,
+    shared with the existing free). BUILD.MD updated. SWAP
+    builds only: normal zrdxdpmi.exe and stubs unchanged.
+[T98] Verification (2026-12-14)
+  - SWAPRUN --fail (SWAPW/SWAPR, RAW, bound and native),
+    SWAPRUN, MATRIX, TESTTMP, DOCCHECK, MKCHECK, CHECK.PY
+    PASS. Two CHECK builds gave byte-identical bin/ tools.
+
+[T102] Audit of uncleared BSS fields (B28) (2026-12-14)
+  - InitRXV runs on RAW, XMS and VCPI and clears
+    SavedRealVectors..LastInit. Fields before it: n_fplists,
+    TotalPagesCount unused (B29); Exception0DStack written
+    before read (Exception0DFlag starts at 1); FirstTrap3 and
+    HIntHandlers filled in realinit/realini2 before use.
+    No code change; B28 closed as no bug.
+
+[T99] Kernel copy no longer wraps past 64 KB (B26)
+      (2026-12-14)
+  - realinit.asm CriticalInitVCPI@167 (common to RAW, XMS
+    and VCPI): the copy end 100A4h (zrdxnp) truncated to
+    00A4h, so the zero tail (nEntriesInTable, LDT) landed at
+    es:0 and the real place kept DOS memory. Now the copy
+    stops at FirstZeroInit; the tail is zeroed through a
+    shifted segment and LDT 17..20 written there; %error
+    guards. IText16 +21..24; budgets PEMAX 2378, SWAP 2176,
+    PEMAX SWAP 2433.
+[T100] NASM warnings silenced (B26) (2026-12-14)
+  - ".8086" removed; zero-extended DGROUP16 relocations
+    written as dw DGROUP16, 0 (objects byte-identical).
+[T101] Verification (2026-12-14)
+  - No NASM warnings; CHECK, MATRIX (incl. native VCPI, 55
+    cases), SWAPRUN, TESTTMP, DOCCHECK, MKCHECK pass. bin/
+    refreshed: all stubs and tools (same sizes).
+
+[T103] Old native SWAPR hang traced (B27) (2026-12-14)
+  - Pre-T97: ud2 at PL1 -> FatalExc -> FatalExc1 (no native
+    guard) -> 4CFFh ended SWAPR -> NativeRootExit, host PSP
+    ended -> TerminateRHandler PM cleanup took IRQ0, pushed
+    to the dead client's swapped stack -> ring-0 #PF ->
+    second FatalExc1 -> 4CFFh ended FreeCOM, whose terminate
+    handler at 1050:0023 printed "Cannot terminate permanent
+    FreeCOM instance" and halted at 1050:0062. QEMU gdbstub
+    evidence in scratchpad t103. Generalised as B30.
+
+[T104] Old wmake EXEC failure partly traced (B27)
+       (2026-12-14)
+  - Reproduced with the pre-T84 binary (wmake, command /c,
+    ENTRY16.COM: FatalExc1 dump, 0Dh). Traced: EXEC ran on
+    SS:SP = exit stack top, the same bytes SimpleSwitchToVM
+    uses for the NativeRootExit frame, so DOS's saved EXEC
+    registers came back clobbered (overlap by construction).
+    Under wmake ~40 reflect cycles instead of 4; the exact
+    overwrite stayed untraced (instrumentation changed the
+    outcome). Current NativeStack has no other writer (code
+    reading). Artifacts: scratchpad t104. B27 closed; B32,
+    B33 opened.
+
+[T109] PMStack value in the T104 trace (B32) (2026-12-14)
+  - Artefact: the probe read [ss:OffPMStack] without RRT
+    (link-time offset, IVT-like data F000:xxxx); real code
+    reads it relocated (prothan2.asm:47-48). PMStack holds
+    the client PM ESP:SS. No code change; B32 closed.
+
+[T105] Unreferenced layout fields removed (B29) (2026-12-14)
+  - layout.inc: n_fplists, TotalPagesCount (BSS), SwapBuffer
+    (BSS16) dropped.
+[T111] SWAPFAIL DOS build failure since T99 (2026-12-14)
+  - Not the T99 code: stub-pe grew 13 bytes, the aligner
+    needed 15881 > PSTUBSZ 15872 set by SWAPRUN.PY and
+    reported it on stderr only. SWAPRUN.PY grows PSTUBSZ by
+    2048 (16384). Aligner visibility: B35.
+[T106] Native FatalExc1 ends only the client (B30)
+       (2026-12-14)
+  - prothand.asm FatalExc1 (NativeHost): with a live client
+    whose NC_Dying is 0 it jumps to NativeFatalClient after
+    composing the dump (the root prints it at exit); no
+    client or NC_Dying set -> legacy 4CFFh (no loop).
+    nathost.asm: NC_Dying (offset 120) set first in
+    NativeClientExit; contexts are zeroed at creation. The
+    invalid-user-return special case was removed (general
+    path; SWAPFAIL Text 17982/18000): such clients now print
+    a dump after their output (FRT16/32: DUMP_TAIL).
+[T107] T97 special case dropped (2026-12-14)
+  - swapmm.asm SwapPL1 is a plain ud2 again; QCHECK requires
+    the dump in SWAPR (SWAP_DUMP); SWAPR.ASM header fixed.
+[T108] Verification (2026-12-14)
+  - CHECK, MATRIX, SWAPRUN, SWAPRUN --fail, TESTTMP,
+    DOCCHECK, MKCHECK pass, no NASM warnings. bin/ refreshed.
+
+[T110] Guard word for NativeStack (B33) (2026-12-14)
+  - nathost.asm: 0A55Ah at the bottom of NativeStack, checked
+    after the EXEC; mismatch prints "EXEC stack overflow",
+    exit 1. Measured use 30 of 256 bytes (wmake/CauseWay
+    included). Text16 native budget 1200 (SWAP 1280).
+    Test: TESTTMP.PY G1 with tests/win32/OVFHOOK.ASM (a TSR
+    clearing the guard). Full test set passes; bin/ refreshed.
+
+[T112] Aligner errors on stdout (B35) (2026-12-15)
+  - aligner.c prints "needs N bytes, limit M" with printf, so
+    it reaches BUILD.LOG; tests/mz/ALIGN.PY checks stdout and
+    an empty stderr.
+[T113] ZRDX_TREE for the DOSBox-X runners (B36) (2026-12-15)
+  - tests/TREE.PY tree_root(need): ZRDX_TREE (default project
+    root) is mounted as R:; TESTTMP, TESTWFS, TESTZLL use it
+    and fail early on a missing bin/ file. BUILD.MD env list.
+[T114] Docs within 65 columns (B37) (2026-12-15)
+  - docs/*.MD reflowed (word sequence verified), wide tables
+    to lists, five headings shortened (no links to them),
+    LF files to CRLF; DOCCHECK reads the WIN32 list form.
+    Root README.MD exempt (external document, docs/README.MD).
+  - Full set passed: CHECK, MATRIX, SWAPRUN, SWAPRUN --fail,
+    TESTTMP/TESTWFS/TESTZLL with ZRDX_TREE on the CHECK tree,
+    ALIGN, DOCCHECK, MKCHECK; bin/ refreshed.
+
+[B38] LACK.PY and ZRDX_TREE: no bug (2026-12-15)
+  - LACK.PY mounts its own --work folder as R: and builds the
+    host from src/; it never reads bin/, so ZRDX_TREE does not
+    apply. Header clarified (--fixtures = <CHECK work>/tests/
+    pe); both FAKELACK cases pass on QEMU.
+
+[T115] CHECK.PY runs LACK.PY (B40) (2026-12-15)
+  - --qemu PATH plus ZRDX_DISK run tests/pe/LACK.PY on the
+    finished work tree; its failure fails CHECK. Without them
+    "LACK skipped" is printed. LACK.PY is taken from ROOT: the
+    work tree has no assets/ (RLINK.EXE).
+[T116] "^" in the batch samples explained (B41) (2026-12-15)
+[T117] .ZLL -> .DL: loader and libraries (B42) (2026-12-15)
+  - peimp.asm .cpdl tries <name>.DL, then <name>.DLL; .ZLL is
+    not searched. BUILD.PY links *.DLL in a temporary folder
+    (ld takes the internal name from the output file) and
+    delivers *.DL. 7 of 8 libraries identical to the old
+    *.DLL; KERNEL32 differs by T120. bin/*.DLL removed.
+[T118] .ZLL -> .DL: tests (B42) (2026-12-15)
+  - tests/dl/TESTDL.PY (was tests/zll/TESTZLL.PY), scenario 5:
+    a .ZLL file is not picked up.
+[T119] .ZLL -> .DL: documentation (B42) (2026-12-15)
+  - docs/DL.MD (was ZLL.MD), README.MD, history.txt, docs/.
+    Programs bound with an older stub need zbind -r or the
+    libraries under the *.DLL names.
+[T120] GetModuleHandleA("DPMI?") returns 1 (B43) (2026-12-15)
+  - KERNEL32.C isdpmi(), exact reserved name; tested in TAPI.C
+    with GetProcAddress/FreeLibrary failing on handle 1.
+  - T115-T120 full set passed: CHECK with LACK, MATRIX,
+    SWAPRUN, SWAPRUN --fail, TESTTMP, TESTWFS, TESTDL, ALIGN,
+    DOCCHECK, MKCHECK; bin/ refreshed.
+
+Project paused (2026-12-15)
+  - BUILD.MD: full test set, NASM warning and runner notes
+    brought up to date; docs/RESUME.MD is the resume point.

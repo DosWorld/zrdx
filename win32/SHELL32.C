@@ -6,14 +6,12 @@
  * line parser, folder paths (the current directory) and
  * ShellExecute that always fails (docs/WIN32.MD, task 214).
  */
-#include "w32.h"
+#include "W32.H"
 
 #define S_OK 0L
 #define E_INVALIDARG 0x80070057UL
 #define MAX_PATH 260
 #define SE_ERR_FNF 2
-
-W32_ANCHOR;
 
 extern HANDLE WINAPI LocalAlloc(UINT flags, DWORD size);
 extern DWORD WINAPI GetModuleFileNameW(HANDLE mod, WORD *buf,

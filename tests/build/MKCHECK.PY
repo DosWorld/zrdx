@@ -26,7 +26,8 @@ def c_includes(name, found=None):
         if not cand.exists():
             cand = (SRC / inc).resolve()
         if cand.exists():
-            rel = cand.relative_to(SRC).as_posix().replace("/", "\\")
+            rel = cand.relative_to(SRC).as_posix().replace("/",
+                                                           "\\")
             if rel not in found:
                 found.add(rel)
                 c_includes(rel, found)
@@ -51,7 +52,8 @@ def includes(name, found=None, defs=None):
         m_if = re.match(r"^%ifdef\s+(\w+)", line)
         if m_if:
             sym = m_if.group(1)
-            active.append(True if sym in ("SWAP", "EDebug") else sym in defs)
+            active.append(True if sym in ("SWAP", "EDebug")
+                          else sym in defs)
             continue
         m_ifn = re.match(r"^%ifndef\s+(\w+)", line)
         if m_ifn:

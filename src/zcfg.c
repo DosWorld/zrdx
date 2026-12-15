@@ -1,8 +1,8 @@
 /*
- * ZCFG: shared "ZRDX" trailer I/O and DOS LFN/SFN,
- * Win32, and POSIX low-level file operations.
+ * ZCFG: shared "ZRDX" trailer I/O and Win32 / POSIX low-level
+ * file operations (DOS runs the Win32 build; KERNEL32 has LFN).
  */
-#if !defined(__DOS__) && !defined(_WIN32) && !defined(__NT__)
+#if !defined(_WIN32)
 #ifndef _POSIX_C_SOURCE
 #define _POSIX_C_SOURCE 200112L
 #endif
@@ -11,302 +11,12 @@
 #include <string.h>
 #include "zcfg.h"
 
-#if defined(__DOS__) && defined(__WATCOMC__)
-
-#include <dos.h>
-
-static int lfn_disabled = 0;
-
-static long dos_open_lfn(unsigned seg, unsigned off, unsigned mode,
-                         unsigned attr, unsigned action);
-#pragma aux dos_open_lfn = \
-    "push ds" \
-    "push di" \
-    "mov ds, ax" \
-    "xor di, di" \
-    "mov ax, 716Ch" \
-    "stc" \
-    "int 21h" \
-    "sbb dx, dx" \
-    "pop di" \
-    "pop ds" \
-    parm [ax] [si] [bx] [cx] [dx] \
-    value [dx ax] \
-    modify [bx cx si];
-
-static long dos_open_sfn(unsigned seg, unsigned off, unsigned mode);
-#pragma aux dos_open_sfn = \
-    "push ds" \
-    "mov ds, bx" \
-    "mov ah, 3Dh" \
-    "stc" \
-    "int 21h" \
-    "sbb dx, dx" \
-    "pop ds" \
-    parm [bx] [dx] [ax] \
-    value [dx ax] \
-    modify [bx cx];
-
-static long dos_create_sfn(unsigned seg, unsigned off);
-#pragma aux dos_create_sfn = \
-    "push ds" \
-    "mov ds, bx" \
-    "mov cx, 20h" \
-    "mov ah, 3Ch" \
-    "stc" \
-    "int 21h" \
-    "sbb dx, dx" \
-    "pop ds" \
-    parm [bx] [dx] \
-    value [dx ax] \
-    modify [bx cx];
-
-static long dos_close(int fd);
-#pragma aux dos_close = \
-    "mov ah, 3Eh" \
-    "stc" \
-    "int 21h" \
-    "sbb dx, dx" \
-    parm [bx] \
-    value [dx ax] \
-    modify [cx];
-
-static long dos_rw(unsigned seg, unsigned off, unsigned count, int fd,
-                   unsigned ax_fn);
-#pragma aux dos_rw = \
-    "push ds" \
-    "mov ds, si" \
-    "stc" \
-    "int 21h" \
-    "sbb dx, dx" \
-    "pop ds" \
-    parm [si] [dx] [cx] [bx] [ax] \
-    value [dx ax] \
-    modify [bx cx si];
-
-static long dos_seek(int fd, unsigned off_hi, unsigned off_lo, int whence);
-#pragma aux dos_seek = \
-    "mov ah, 42h" \
-    "stc" \
-    "int 21h" \
-    "sbb cx, cx" \
-    "or ax, cx" \
-    "or dx, cx" \
-    parm [bx] [cx] [dx] [ax] \
-    value [dx ax] \
-    modify [bx cx];
-
-static long dos_unlink(unsigned seg, unsigned off, unsigned ax_fn);
-#pragma aux dos_unlink = \
-    "push ds" \
-    "push si" \
-    "mov ds, bx" \
-    "xor si, si" \
-    "xor cx, cx" \
-    "stc" \
-    "int 21h" \
-    "sbb dx, dx" \
-    "pop si" \
-    "pop ds" \
-    parm [bx] [dx] [ax] \
-    value [dx ax] \
-    modify [bx cx];
-
-static long dos_rename(unsigned old_seg, unsigned old_off,
-                       unsigned new_seg, unsigned new_off,
-                       unsigned ax_fn);
-#pragma aux dos_rename = \
-    "push ds" \
-    "push es" \
-    "mov ds, bx" \
-    "mov es, cx" \
-    "stc" \
-    "int 21h" \
-    "sbb dx, dx" \
-    "pop es" \
-    "pop ds" \
-    parm [bx] [dx] [cx] [di] [ax] \
-    value [dx ax] \
-    modify [bx cx di];
-
-static int dos_is_lfn_unsup(long r)
-{
-    return r < 0L && (((unsigned)r & 0xFF00U) == 0x7100U);
-}
-
-static void dos_map_err(long r, int *dos_err)
-{
-    unsigned err;
-
-    if (dos_err == NULL)
-        return;
-    err = (unsigned)r;
-    if (err == 2U || err == 3U)
-        *dos_err = 2;
-    else
-        *dos_err = (err != 0U) ? (int)err : 1;
-}
-
-int zf_open(const char *path, int rw, int *dos_err)
-{
-    long r = -1L;
-    unsigned seg, off;
-
-    if (dos_err != NULL)
-        *dos_err = 0;
-    if (path == NULL) {
-        if (dos_err != NULL)
-            *dos_err = 1;
-        return -1;
-    }
-    seg = FP_SEG(path);
-    off = FP_OFF(path);
-    if (!lfn_disabled) {
-        r = dos_open_lfn(seg, off, rw ? 2U : 0U, 0U, 1U);
-        if (dos_is_lfn_unsup(r))
-            lfn_disabled = 1;
-    }
-    if (lfn_disabled)
-        r = dos_open_sfn(seg, off, rw ? 2U : 0U);
-    if (r < 0L) {
-        dos_map_err(r, dos_err);
-        return -1;
-    }
-    return (int)(unsigned)r;
-}
-
-int zf_create(const char *path)
-{
-    long r = -1L;
-    unsigned seg, off;
-
-    if (path == NULL)
-        return -1;
-    seg = FP_SEG(path);
-    off = FP_OFF(path);
-    if (!lfn_disabled) {
-        r = dos_open_lfn(seg, off, 2U, 0x20U, 0x12U);
-        if (dos_is_lfn_unsup(r))
-            lfn_disabled = 1;
-    }
-    if (lfn_disabled)
-        r = dos_create_sfn(seg, off);
-    if (r < 0L)
-        return -1;
-    return (int)(unsigned)r;
-}
-
-int zf_close(int fd)
-{
-    if (fd < 0)
-        return -1;
-    return (dos_close(fd) < 0L) ? -1 : 0;
-}
-
-unsigned zf_read(int fd, void *buf, unsigned count)
-{
-    long r;
-
-    if (fd < 0 || count > 0x7FFFU || (count != 0U && buf == NULL))
-        return (unsigned)-1;
-    if (count == 0U)
-        return 0U;
-    r = dos_rw(FP_SEG(buf), FP_OFF(buf), count, fd, 0x3F00U);
-    return (r < 0L) ? (unsigned)-1 : (unsigned)r;
-}
-
-unsigned zf_write(int fd, const void *buf, unsigned count)
-{
-    long r;
-
-    if (fd < 0 || count > 0x7FFFU || (count != 0U && buf == NULL))
-        return (unsigned)-1;
-    if (count == 0U)
-        return 0U;
-    r = dos_rw(FP_SEG(buf), FP_OFF(buf), count, fd, 0x4000U);
-    return (r < 0L) ? (unsigned)-1 : (unsigned)r;
-}
-
-long zf_seek(int fd, long offset, int whence)
-{
-    if (fd < 0 || whence < 0 || whence > 2)
-        return -1L;
-    if (whence == 0 && offset < 0L)
-        return -1L;
-    return dos_seek(fd, (unsigned)((unsigned long)offset >> 16),
-                    (unsigned)offset, whence);
-}
-
-int zf_trunc(int fd, long size)
-{
-    long r;
-    int dummy = 0;
-
-    if (fd < 0 || size < 0L)
-        return -1;
-    if (zf_seek(fd, size, 0) < 0L)
-        return -1;
-    r = dos_rw(FP_SEG(&dummy), FP_OFF(&dummy), 0U, fd, 0x4000U);
-    return (r < 0L) ? -1 : 0;
-}
-
-int zf_unlink(const char *path, int *dos_err)
-{
-    long r = -1L;
-    unsigned seg, off;
-
-    if (dos_err != NULL)
-        *dos_err = 0;
-    if (path == NULL) {
-        if (dos_err != NULL)
-            *dos_err = 1;
-        return -1;
-    }
-    seg = FP_SEG(path);
-    off = FP_OFF(path);
-    if (!lfn_disabled) {
-        r = dos_unlink(seg, off, 0x7141U);
-        if (dos_is_lfn_unsup(r))
-            lfn_disabled = 1;
-    }
-    if (lfn_disabled)
-        r = dos_unlink(seg, off, 0x4100U);
-    if (r < 0L) {
-        dos_map_err(r, dos_err);
-        return -1;
-    }
-    return 0;
-}
-
-int zf_rename(const char *oldp, const char *newp)
-{
-    long r = -1L;
-    unsigned os, oo, ns, no;
-
-    if (oldp == NULL || newp == NULL)
-        return -1;
-    os = FP_SEG(oldp);
-    oo = FP_OFF(oldp);
-    ns = FP_SEG(newp);
-    no = FP_OFF(newp);
-    if (!lfn_disabled) {
-        r = dos_rename(os, oo, ns, no, 0x7156U);
-        if (dos_is_lfn_unsup(r))
-            lfn_disabled = 1;
-    }
-    if (lfn_disabled)
-        r = dos_rename(os, oo, ns, no, 0x5600U);
-    return (r < 0L) ? -1 : 0;
-}
-
-#else
-
 #include <errno.h>
 #include <fcntl.h>
 #include <stdio.h>
 #include <sys/stat.h>
 
-#if defined(_WIN32) || defined(__NT__)
+#if defined(_WIN32)
 #include <io.h>
 #else
 #include <unistd.h>
@@ -406,7 +116,7 @@ int zf_trunc(int fd, long size)
         return -1;
     if (zf_seek(fd, size, 0) < 0L)
         return -1;
-#if defined(_WIN32) || defined(__NT__)
+#if defined(_WIN32)
     return (chsize(fd, size) == 0) ? 0 : -1;
 #else
     return (ftruncate(fd, (off_t)size) == 0) ? 0 : -1;
@@ -435,8 +145,6 @@ int zf_rename(const char *oldp, const char *newp)
         return -1;
     return (rename(oldp, newp) == 0) ? 0 : -1;
 }
-
-#endif
 
 void zcfg_defaults(struct zcfg *c)
 {

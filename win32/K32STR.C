@@ -6,7 +6,7 @@
  * code pages map each byte to the same code point (Latin-1);
  * UTF-8 (65001) is decoded.
  */
-#include "w32.h"
+#include "W32.H"
 
 #define CP_ACP 0
 #define CP_OEMCP 1
@@ -274,4 +274,14 @@ int WINAPI WideCharToMultiByte(UINT cp, DWORD flags,
 small:
     w32_seterr(ERROR_INSUFFICIENT_BUFFER);
     return 0;
+}
+
+BOOL w32_narrow(const WORD *w, char *a)
+{
+    if (w == NULL) {
+        w32_seterr(ERROR_INVALID_PARAMETER);
+        return FALSE;
+    }
+    return WideCharToMultiByte(0, 0, w, -1, a, 270, NULL,
+                               NULL) != 0;
 }

@@ -35,6 +35,7 @@ NC_Physical equ 104
 NC_Protected equ 108
 NC_RMAlias equ 112
 NC_InDos equ 116
+NC_Dying equ 120      ;set while the client exit runs
 NC_SelBits equ 128
 NC_MemBits equ NC_SelBits + 1024
 NC_MemBytes equ ((OffClientPages-OffMCBVector) \
@@ -53,6 +54,8 @@ NC_Size equ NC_Vectors + 8192
         DFB NativeTail, 128
         DFB NativeFCB, 74
         DFB NativeExecBlock, 14
+        DFB NativeStack, 256
+NativeGuard equ 0A55Ah
         EVSeg BSS16
 
         SEGM Text16
@@ -97,9 +100,15 @@ NativeRMEntry:
         push word RawSwitchCode
         ret
 
+        LByte NativeOvfEM
+        db 'EXEC stack overflow', 13, 10, '$'
 ; Root command tail holds an 8.3 DOS program path and its
 ; arguments.
         DPROC NativeRootExec
+; Own stack for EXEC, apart from the mode switch stack. A
+; guard word at its bottom is checked after the EXEC.
+        mov sp, ROffNativeStack + 256
+        mov word [cs:ROffNativeStack], NativeGuard
         mov es, [cs:ROffNativeRootPSP]
         mov bx, [cs:ROffMemBlock0Size]
         mov ah, 4Ah
@@ -176,7 +185,13 @@ NativeRMEntry:
         jc .bad
         mov ah, 4Dh
         int 21h
-        jmp short .done
+        cmp word [cs:ROffNativeStack], NativeGuard
+        je .done
+        push cs
+        pop ds
+        mov dx, ROffNativeOvfEM
+        mov ah, 9
+        int 21h
 .bad:   mov al, 1
 .done:  mov [cs:ROffNativeExitCode], al
         mov byte [cs:ROffNativePending], 2
@@ -221,7 +236,8 @@ NativeHostStart:
         add ax, 4
         loop .high
         mov byte [OffNativeMode], 0FFh
-        mov edx, DGROUP16
+        db 0BAh         ;mov edx, DGROUP16
+        dw DGROUP16, 0
         shl edx, 4
         mov [OffNativeRealBase], edx
         mov eax, [2Fh * 4]
@@ -702,6 +718,7 @@ NativeClientExit:
         mov fs, ax
         mov gs, ax
         mov ebp, [OffNativeCurrent]
+        mov byte [ebp + NC_Dying], 1
         movzx eax, word [ebp + NC_PSP]
         shl eax, 4
         mov dx, [ebp + NC_Env]

@@ -7,7 +7,7 @@
  * the MSVCRT ones. UCRTBASE.DLL is the same C runtime
  * (CRTCOM.LNK) plus this file.
  */
-#include "crt.h"
+#include "CRT.H"
 
 typedef struct OnExitTable {
     PVFV *first, *last, *end;

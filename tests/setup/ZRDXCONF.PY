@@ -1,4 +1,5 @@
-"""Host test of zconf (zconf.c + zcfg.c / zconf32w.exe) on the 14-byte
+"""Host test of zconf (zconf.c + zcfg.c / zconf.exe) on the
+14-byte
 "ZRDX" trailer: long names, view/change modes, and range checks.
 """
 from pathlib import Path
@@ -20,7 +21,8 @@ def run(exe, cwd, *args):
 
 def test_exe(exe, work):
     trailer = b"ZRDX" + bytes(10)
-    # Keep total path length safely under Windows MAX_PATH if needed,
+    # Keep total path length safely under Windows MAX_PATH if
+    # needed,
     # while still exercising long names (> 8.3).
     long_dir = "d" * (30 if sys.platform == "win32" else 60)
     long_file = "f" * (120 if sys.platform == "win32" else 200)
@@ -84,17 +86,20 @@ def main():
         targets = []
         cc = shutil.which("cc")
         if cc:
-            exe = tmp / ("zconf.exe" if sys.platform == "win32" else "zconf")
+            exe = tmp / ("zconf.exe" if sys.platform == "win32"
+                         else "zconf")
             subprocess.run([cc, "-std=c89", "-Wall", "-Werror",
                             "-I" + str(ROOT / "src"),
-                            "-o", str(exe), str(SRC), str(CFG_SRC)],
+                            "-o", str(exe), str(SRC),
+                            str(CFG_SRC)],
                            check=True)
             targets.append(exe)
-        win32_exe = ROOT / "bin" / "zconf32w.exe"
+        win32_exe = ROOT / "bin" / "zconf.exe"
         if sys.platform == "win32" and win32_exe.is_file():
             targets.append(win32_exe)
         if not targets:
-            raise RuntimeError("neither cc nor bin/zconf32w.exe available")
+            raise RuntimeError(
+                "neither cc nor bin/zconf.exe available")
         for idx, exe in enumerate(targets):
             sub = tmp / ("run_%d" % idx)
             sub.mkdir()

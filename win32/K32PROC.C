@@ -4,7 +4,7 @@
  *
  * KERNEL32.DLL: process and system information.
  */
-#include "w32.h"
+#include "W32.H"
 
 extern void WINAPI ExitProcess(UINT code);
 

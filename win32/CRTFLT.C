@@ -10,7 +10,7 @@
  * expansion of the binary value is built and then rounded to
  * even); the conversion from text rounds to nearest even.
  */
-#include "crt.h"
+#include "CRT.H"
 
 #define MAXDIG 800
 #define MAXLIMB 300

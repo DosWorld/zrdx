@@ -1,0 +1,12 @@
+EXPORTS
+RtlUnwind = NtUnwind@16
+RtlGetLastWin32Error
+RtlSetLastWin32Error
+RtlFillMemory
+RtlZeroMemory
+RtlMoveMemory
+RtlAllocateHeap
+RtlFreeHeap
+RtlReAllocateHeap
+RtlGetVersion
+NtTerminateProcess

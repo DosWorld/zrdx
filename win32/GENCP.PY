@@ -3,8 +3,8 @@
 Source: the character mappings published by the Unicode
 Consortium (vendors/micsft/ and iso8859/ files), as carried by
 the codec tables of the Python standard library. Bytes
-that the mapping leaves undefined map to the code point of the same value.
-Usage: python3 GENCP.PY > K32CP.C
+that the mapping leaves undefined map to the code point of the
+same value. Usage: python3 GENCP.PY > K32CP.C
 """
 import sys
 

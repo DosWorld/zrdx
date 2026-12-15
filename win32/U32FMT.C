@@ -7,7 +7,7 @@
  * size prefixes h l, types c C d i u x X s S p, at most 1024
  * characters with the terminating zero.
  */
-#include "w32.h"
+#include "W32.H"
 
 #define MAXOUT 1024
 
@@ -16,8 +16,6 @@ typedef struct Fmt {
     int wide;
     int n;
 } Fmt;
-
-W32_ANCHOR;
 
 static int isdig(DWORD c)
 {

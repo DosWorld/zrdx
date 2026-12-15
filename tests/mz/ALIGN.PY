@@ -22,8 +22,9 @@ def align(exe, tmp, name, data, size):
     path = tmp / name
     path.write_bytes(data)
     cmd = [str(exe), str(path), str(size)]
-    code = subprocess.run(cmd).returncode
-    return code, path.read_bytes()
+    run = subprocess.run(cmd, capture_output=True, text=True)
+    align.out, align.err = run.stdout, run.stderr
+    return run.returncode, path.read_bytes()
 
 
 def main():
@@ -41,6 +42,8 @@ def main():
         code, out = align(exe, tmp, "SMALL.EXE", orig(), 1024)
         assert code == 2, "small"
         assert out == orig(), "small kept"
+        assert "limit 1024" in align.out, "msg on stdout"
+        assert not align.err, "nothing on stderr"
         tail = bytes(orig()) + bytes(range(16))
         code, out = align(exe, tmp, "TAIL.EXE", tail, 1536)
         assert code == 0 and len(out) == 1536 + 16, "tail size"

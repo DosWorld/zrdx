@@ -6,7 +6,7 @@
  * at first use into one block "A=B\0C=D\0\0" (variables of any
  * length); every change builds a new block.
  */
-#include "w32.h"
+#include "W32.H"
 
 #define ENVMAX 32768UL
 #define PAGE 0x1000UL

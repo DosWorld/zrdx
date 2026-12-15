@@ -1,0 +1,31 @@
+system nt
+name TTMP.EXE
+file TTMP.OBJ
+option start=_mainCRTStartup
+option nodefaultlibs
+import '_CreateFileW@28' KERNEL32.CreateFileW
+import '_WriteFile@20' KERNEL32.WriteFile
+import '_ReadFile@20' KERNEL32.ReadFile
+import '_CloseHandle@4' KERNEL32.CloseHandle
+import '_GetStdHandle@4' KERNEL32.GetStdHandle
+import '_GetFileAttributesW@4' KERNEL32.GetFileAttributesW
+import '_FindFirstFileW@8' KERNEL32.FindFirstFileW
+import '_MoveFileExW@12' KERNEL32.MoveFileExW
+import '_GetTempPathW@8' KERNEL32.GetTempPathW
+import '_GetTempFileNameW@16' KERNEL32.GetTempFileNameW
+import '_SetEnvironmentVariableW@8' KERNEL32.SetEnvironmentVariableW
+import '_GetLastError@0' KERNEL32.GetLastError
+import __wmkdir MSVCRT._wmkdir
+import __wchdir MSVCRT._wchdir
+import __wrmdir MSVCRT._wrmdir
+import __wremove MSVCRT._wremove
+import __wgetcwd MSVCRT._wgetcwd
+import __wopen MSVCRT._wopen
+import __close MSVCRT._close
+import __fdopen MSVCRT._fdopen
+import __wfopen MSVCRT._wfopen
+import __wcsicmp MSVCRT._wcsicmp
+import _fopen MSVCRT.fopen
+import _fclose MSVCRT.fclose
+import _wcslen MSVCRT.wcslen
+import _exit MSVCRT.exit

@@ -8,7 +8,7 @@
  * infinities and NaNs print as 1.#INF and 1.#QNAN. 64 bit
  * integers (%I64d, %lld) are formatted from two 32 bit halves.
  */
-#include "crt.h"
+#include "CRT.H"
 
 #define F_MINUS 1
 #define F_PLUS 2

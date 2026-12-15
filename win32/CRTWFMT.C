@@ -6,7 +6,7 @@
  * a narrow one (%s, %c take wide arguments, %S, %C narrow) and
  * run by the narrow engine; output characters are 8 bit (ANSI).
  */
-#include "crt.h"
+#include "CRT.H"
 
 typedef WORD wchar;
 

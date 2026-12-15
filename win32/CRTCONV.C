@@ -5,14 +5,9 @@
  * MSVCRT.DLL: string to number conversions (strtol family, atoi,
  * strtod, atof). strtod is exact: see CRTFLT.C.
  */
-#include "crt.h"
+#include "CRT.H"
 
 #define LONG_MAX_V 0x7FFFFFFFUL
-
-/* what the compiler expects of a floating point run-time; the
-   x87 is used inline (-fpi87), there is no emulator */
-int fltused_;
-char _8087 = 3;
 
 static int is_space(int c)
 {

@@ -7,7 +7,7 @@
  * mapping and the character classes are those of KERNEL32.DLL,
  * which this DLL imports.
  */
-#include "w32.h"
+#include "W32.H"
 
 #define LCMAP_LOWERCASE 0x100UL
 #define LCMAP_UPPERCASE 0x200UL
@@ -15,8 +15,6 @@
 #define C1_LOWER 2
 #define C1_DIGIT 4
 #define C1_ALPHA 256
-
-W32_ANCHOR;
 
 extern int WINAPI LCMapStringA(DWORD, DWORD, const char *, int,
                                char *,

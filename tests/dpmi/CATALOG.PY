@@ -108,6 +108,10 @@ SWAP = {'SWAPT': 'SWAPT demand paging: ok',
 # Needs a VENDOR build (tests/dpmi/VENDRUN.PY)
 VENDOR = {'VENDOR': 'VENDOR entry: ok'}
 SWAP_CRASH = ('SWAPC', 'SWAPR')
+# Crash cases whose output must hold the register dump
+SWAP_DUMP = ('SWAPR',)
+# Output may continue with the native register dump
+DUMP_TAIL = ('FRT16', 'FRT32')
 # zrdxconf /S value of a case (default 10h); SWAPFAIL builds only
 SWAP_SIZE = {'SWAPW': '71', 'SWAPR': '72'}
 # more zrdxconf options of a case: the parent leaves memory to

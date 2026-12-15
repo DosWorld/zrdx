@@ -8,7 +8,7 @@
  * time zone information, so localtime equals gmtime and
  * _timezone is 0.
  */
-#include "crt.h"
+#include "CRT.H"
 
 typedef long time_t;
 

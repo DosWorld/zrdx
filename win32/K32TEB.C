@@ -6,7 +6,7 @@
  * (docs/WIN32.MD, task 204). FS selects the TEB; the last
  * error lives in it (offset 34h).
  */
-#include "w32.h"
+#include "W32.H"
 
 /* TEB offsets in DWORDs */
 #define T_CHAIN 0
@@ -35,15 +35,18 @@ static DWORD tebhandle;
 static DWORD tebsel;
 static DWORD fallback;
 
-extern DWORD get_esp(void);
-#pragma aux get_esp = \
-    "mov eax, esp" \
-    value [eax];
+static __inline__ DWORD get_esp(void)
+{
+    DWORD sp;
 
-extern void set_fs(DWORD sel);
-#pragma aux set_fs = \
-    "mov fs, ax" \
-    parm [eax];
+    __asm__ __volatile__("mov %%esp, %0" : "=r"(sp));
+    return sp;
+}
+
+static __inline__ void set_fs(DWORD sel)
+{
+    __asm__ __volatile__("mov %w0, %%fs" : : "r"(sel));
+}
 
 /* FS:[2Ch], the loader table of the static TLS blocks */
 void w32_tebtls(DWORD table)

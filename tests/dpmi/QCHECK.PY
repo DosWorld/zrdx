@@ -7,6 +7,7 @@ import json
 import os
 from pathlib import Path
 import runpy
+import re
 import shutil
 import struct
 import subprocess
@@ -24,6 +25,8 @@ AUX_CASES = CATALOG["AUX"]
 SWAP_CASES = CATALOG["SWAP"]
 VENDOR_CASES = CATALOG["VENDOR"]
 SWAP_CRASH = CATALOG["SWAP_CRASH"]
+SWAP_DUMP = CATALOG["SWAP_DUMP"]
+DUMP_TAIL = CATALOG["DUMP_TAIL"]
 
 
 def fixture_suffix(name):
@@ -266,8 +269,13 @@ def main():
         textfile(work / (name + ".LOG"), output + "\n")
         if case_status != (
             b"1" if name in SWAP_CRASH else b"0") or (
-                expected is not None and output != expected):
+                expected is not None and output != expected
+                and not (name in DUMP_TAIL and output.startswith(
+                    expected + "\n"))):
             failures.append(name + " failed")
+        if name in SWAP_DUMP and not re.search(
+                "(?:[0-9A-F]{8} ){7}[0-9A-F]{8}", output):
+            failures.append(name + " has no register dump")
     if any(name in SWAP_CASES for name in cases):
         left = volume.get("ZTMP.LOG").decode("ascii",
             errors="replace")

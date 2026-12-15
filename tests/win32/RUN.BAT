@@ -1,17 +1,16 @@
 @echo off
 rem Win32 layer tests (tasks 178+): R:\BIN is the release.
+rem The DLLs in ..\..\win32 are built on the host first
+rem (python win32\BUILD.PY, run by tests\CHECK.PY).
 if exist RESULT.LOG del RESULT.LOG
-cd ..\..\win32
-call BUILD.BAT
-cd ..\tests\win32
-copy ..\..\win32\KERNEL32.DLL . > NUL
+copy ..\..\win32\KERNEL32.DL . > NUL
 wcc386 -zq -s -ecc -bt=nt -i=..\..\sdk T1.C
 call LNK T1 BUILD.LOG
 R:\BIN\ZRDXDPMI.EXE T1.EXE > T1.LOG
 if errorlevel 5 if not errorlevel 6 echo T1 OK >> RESULT.LOG
 if not errorlevel 5 echo T1 FAILED >> RESULT.LOG
 if errorlevel 6 echo T1 FAILED >> RESULT.LOG
-copy ..\..\win32\USER32.DLL . > NUL
+copy ..\..\win32\USER32.DL . > NUL
 wcl386 -zq -bt=nt -l=nt W.C
 R:\BIN\ZRDXDPMI.EXE W.EXE > W.LOG
 if errorlevel 1 echo W FAILED >> RESULT.LOG
@@ -80,19 +79,19 @@ wlink @TKBS.LNK > BUILDK.LOG
 R:\BIN\ZRDXDPMI.EXE TKBS.EXE > TKBS.LOG
 if errorlevel 1 echo TKBS FAILED >> RESULT.LOG
 if not errorlevel 1 echo TKBS OK >> RESULT.LOG
-copy ..\..\win32\NTDLL.DLL . > NUL
+copy ..\..\win32\NTDLL.DL . > NUL
 wcc386 -zq -s -ecc -bt=nt TNTD.C
 wlink @TNTD.LNK > BUILDN.LOG
 R:\BIN\ZRDXDPMI.EXE TNTD.EXE > TNTD.LOG
 if errorlevel 1 echo TNTD FAILED >> RESULT.LOG
 if not errorlevel 1 echo TNTD OK >> RESULT.LOG
-copy ..\..\win32\ADVAPI32.DLL . > NUL
+copy ..\..\win32\ADVAPI32.DL . > NUL
 wcc386 -zq -s -ecc -bt=nt TADV.C
 wlink @TADV.LNK > BUILDV.LOG
 R:\BIN\ZRDXDPMI.EXE TADV.EXE > TADV.LOG
 if errorlevel 1 echo TADV FAILED >> RESULT.LOG
 if not errorlevel 1 echo TADV OK >> RESULT.LOG
-copy ..\..\win32\SHELL32.DLL . > NUL
+copy ..\..\win32\SHELL32.DL . > NUL
 wcc386 -zq -s -ecc -bt=nt TSHL.C
 wlink @TSHL.LNK > BUILDH.LOG
 R:\BIN\ZRDXDPMI.EXE TSHL.EXE > TSHL.LOG
@@ -124,7 +123,18 @@ call LNK TTXT BUILDT.LOG
 R:\BIN\ZRDXDPMI.EXE TTXT.EXE > TTXT.LOG
 if errorlevel 1 echo TTXT FAILED >> RESULT.LOG
 if not errorlevel 1 echo TTXT OK >> RESULT.LOG
-copy ..\..\win32\MSVCRT.DLL . > NUL
+copy ..\..\win32\MSVCRT.DL . > NUL
+wcc386 -zq -s -ecc -bt=nt TTMP.C
+wlink @TTMP.LNK > BUILDT.LOG
+R:\BIN\ZRDXDPMI.EXE TTMP.EXE > TTMP.LOG
+if errorlevel 1 echo TTMP FAILED >> RESULT.LOG
+if not errorlevel 1 echo TTMP OK >> RESULT.LOG
+wcc386 -zq -s -ecc -bt=nt TGETCH.C
+wlink @TGETCH.LNK > BUILDG.LOG
+echo abc> KEYS.TXT
+R:\BIN\ZRDXDPMI.EXE TGETCH.EXE < KEYS.TXT > TGETCH.LOG
+if errorlevel 1 echo TGETCH FAILED >> RESULT.LOG
+if not errorlevel 1 echo TGETCH OK >> RESULT.LOG
 if exist TCRT.EXE del TCRT.EXE
 wcc386 -zq -s -ecc -bt=nt -fr=TCRT.ERR TCRT.C
 wlink @TCRT.LNK > BUILDC.LOG
@@ -174,7 +184,7 @@ wlink @TWCS.LNK > BUILDD.LOG
 R:\BIN\ZRDXDPMI.EXE TWCS.EXE > TWCS.LOG
 if errorlevel 1 echo TWCS FAILED >> RESULT.LOG
 if not errorlevel 1 echo TWCS OK >> RESULT.LOG
-copy ..\..\win32\UCRTBASE.DLL . > NUL
+copy ..\..\win32\UCRTBASE.DL . > NUL
 if exist TUCRT.EXE del TUCRT.EXE
 wcc386 -zq -s -ecc -fpi87 -bt=nt -fr=TUCRT.ERR TUCRT.C
 wlink @TUCRT.LNK > BUILDE.LOG
@@ -207,11 +217,11 @@ if not errorlevel 1 echo TOPT OK >> RESULT.LOG
 if not exist NL\NUL mkdir NL
 copy TKBS.EXE NL > NUL
 copy TNLF.EXE NL > NUL
-copy KERNEL32.DLL NL > NUL
-copy ..\..\win32\KERNELBA.DLL NL > NUL
+copy KERNEL32.DL NL > NUL
+copy ..\..\win32\KERNELBA.DL NL > NUL
 copy TNLF.ASM NL > NUL
 if exist ASMX.EXE copy ASMX.EXE NL > NUL
-if exist ASMX.EXE copy ..\..\win32\MSVCRT.DLL NL > NUL
+if exist ASMX.EXE copy ..\..\win32\MSVCRT.DL NL > NUL
 ver set 6.22
 config -set dos lfn=false
 cd NL
@@ -221,7 +231,7 @@ if errorlevel 1 echo TNLF FAILED >> ..\RESULT.LOG
 if not errorlevel 1 echo TNLF OK >> ..\RESULT.LOG
 if exist ASMX.EXE R:\BIN\ZRDXDPMI.EXE ASMX.EXE TNLF.ASM -f rdf > ..\ASMN.LOG
 if exist TNLF.RDF echo ASMN OK >> ..\RESULT.LOG
-del KERNELBA.DLL
+del KERNELBA.DL
 R:\BIN\ZRDXDPMI.EXE TKBS.EXE > ..\TKBM.LOG
 cd ..
 config -set dos lfn=true
