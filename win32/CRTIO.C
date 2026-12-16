@@ -42,7 +42,8 @@ typedef struct FdChunk {
 } FdChunk;
 
 typedef char chk_fdchunk[
-    (sizeof(FdChunk) > 4000 && sizeof(FdChunk) <= 4096) ? 1 : -1];
+    (sizeof(FdChunk) > 4000 &&
+     sizeof(FdChunk) <= 4096) ? 1 : -1];
 
 extern int _fmode;
 static FdChunk *fds;
@@ -483,7 +484,8 @@ int __cdecl _chsize(int fd, long size)
     }
     if ((DWORD)size <= end) {
         zero = 0;
-        if (SetFilePointer(r->h, size, &zero, 0) == 0xFFFFFFFFUL) {
+        if (SetFilePointer(r->h, size, &zero, 0) ==
+            0xFFFFFFFFUL) {
             err = GetLastError();
             zero = 0;
             SetFilePointer(r->h, (long)cur, &zero, 0);

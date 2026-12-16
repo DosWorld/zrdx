@@ -3,16 +3,12 @@
  * (C) 2026, Viacheslav Komenda
  *
  * Task 212: NTDLL.DLL (imports through TNTD.LNK). Prints
- * "NTD: ok" or "NTD: fail NN".
+ * "NTD: ok" or "NTD: fail NNN".
  */
 #include "tw32.h"
 
-extern void dos_print(const char *text);
-#pragma aux dos_print = \
-    "mov ah, 9" \
-    "int 21h" \
-    parm [edx] \
-    modify [eax];
+#define TNAME "NTD"
+#include "tcheck.h"
 
 extern DWORD W NtGetLastError(void);
 extern void W NtSetLastError(DWORD);
@@ -25,20 +21,6 @@ extern void *W NtRealloc(HANDLE, DWORD, void *, DWORD);
 extern long W NtGetVersion(void *);
 extern long W NtTerminate(HANDLE, long);
 extern void W NtUnwind(void *, void *, void *, DWORD);
-
-static int step;
-
-static void fail(void)
-{
-    static char text[] = "\r\nNTD: fail 00\r\n$";
-
-    text[14] = (char)('0' + step / 10);
-    text[15] = (char)('0' + step % 10);
-    dos_print(text);
-    ExitProcess(1);
-}
-
-#define CHECK(c) do { step++; if (!(c)) fail(); } while (0)
 
 static void tests(void)
 {

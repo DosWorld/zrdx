@@ -3,35 +3,17 @@
  * (C) 2026, Viacheslav Komenda
  *
  * Task 209: the TLS block of TTLSD.DLL. Prints "TLD: ok" or
- * "TLD: fail NN".
+ * "TLD: fail NNN".
  */
 #include "tw32.h"
 
-extern void dos_print(const char *text);
-#pragma aux dos_print = \
-    "mov ah, 9" \
-    "int 21h" \
-    parm [edx] \
-    modify [eax];
+#define TNAME "TLD"
+#include "tcheck.h"
 
 extern char *W DlData(void);
 extern DWORD *W DlLog(void);
 extern DWORD W DlIndex(void);
 extern DWORD W DlLen(void);
-
-static int step;
-
-static void fail(void)
-{
-    static char text[] = "\r\nTLD: fail 00\r\n$";
-
-    text[14] = (char)('0' + step / 10);
-    text[15] = (char)('0' + step % 10);
-    dos_print(text);
-    ExitProcess(1);
-}
-
-#define CHECK(c) do { step++; if (!(c)) fail(); } while (0)
 
 void mainCRTStartup(void)
 {

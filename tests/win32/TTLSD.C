@@ -14,13 +14,7 @@ extern DWORD fs_get(DWORD off);
     parm [eax] \
     value [eax];
 
-extern void dos_print(const char *text);
-#pragma aux dos_print = \
-    "mov ah, 9" \
-    "int 21h" \
-    parm [edx] \
-    modify [eax];
-
+#include "dosprint.h"
 #define RAWLEN 8
 #define ZEROLEN 12
 

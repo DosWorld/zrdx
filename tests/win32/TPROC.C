@@ -3,30 +3,13 @@
  * (C) 2026, Viacheslav Komenda
  *
  * Task 185: one check per exported function of the environment,
- * time and process groups. Prints "PROC: ok" or "PROC: fail NN".
+ * time and process groups. Prints "PROC: ok" or
+ * "PROC: fail NNN".
  */
 #include "tw32.h"
 
-extern void dos_print(const char *text);
-#pragma aux dos_print = \
-    "mov ah, 9" \
-    "int 21h" \
-    parm [edx] \
-    modify [eax];
-
-static int step;
-
-static void fail(void)
-{
-    static char text[] = "\r\nPROC: fail 00\r\n$";
-
-    text[14] = (char)('0' + step / 10);
-    text[15] = (char)('0' + step % 10);
-    dos_print(text);
-    ExitProcess(1);
-}
-
-#define CHECK(c) do { step++; if (!(c)) fail(); } while (0)
+#define TNAME "PROC"
+#include "tcheck.h"
 
 static int same(const char *a, const char *b)
 {

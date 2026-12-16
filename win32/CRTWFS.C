@@ -2,8 +2,8 @@
  * This file is part of the ZRDX OSE project
  * (C) 2026, Viacheslav Komenda
  *
- * MSVCRT.DLL: wide filesystem wrappers, _stat/_wstat, _utime/_wutime,
- * and _chsize support (CRTWFS.C).
+ * MSVCRT.DLL: wide filesystem wrappers, _stat/_wstat,
+ * _utime/_wutime, and _chsize support (CRTWFS.C).
  */
 #include "CRT.H"
 
@@ -103,7 +103,8 @@ static WORD *a_to_wbuf(const char *a, WORD *buf, int maxlen)
     return buf;
 }
 
-static int w_call1(const WORD *path, int (__cdecl *fn)(const char *))
+static int w_call1(const WORD *path,
+                   int (__cdecl *fn)(const char *))
 {
     char a[270];
 
@@ -195,7 +196,8 @@ WORD *__cdecl _wgetcwd(WORD *buf, int maxlen)
     return _wgetdcwd(0, buf, maxlen);
 }
 
-WORD *__cdecl _wfullpath(WORD *buf, const WORD *path, DWORD maxlen)
+WORD *__cdecl _wfullpath(WORD *buf, const WORD *path,
+                         DWORD maxlen)
 {
     char a[270], full[270];
     DWORD n;
@@ -333,7 +335,8 @@ int __cdecl _stat(const char *path, Stat32 *st)
         HANDLE h = CreateFileA(full, 0x80000000UL, 3, NULL, 3, 0,
                                NULL);
         if (h != INVALID_HANDLE_VALUE) {
-            GetFileTime(h, &fd.created, &fd.accessed, &fd.written);
+            GetFileTime(h, &fd.created, &fd.accessed,
+                        &fd.written);
             CloseHandle(h);
         }
     }

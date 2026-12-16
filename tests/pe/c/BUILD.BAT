@@ -7,7 +7,8 @@ rem patches to HOSTC.EXE (the implib option is not reliable).
 set F=format windows nt
 set S=option nodefaultlibs option start=_mainCRTStartup
 set E=export _HostVal %S%
-set P=export _PlugVal import _HostVal HOSTCZEXE._HostVal option nodefaultlibs
+set P=export _PlugVal import _HostVal HOSTCZEXE._HostVal
+set P=%P% option nodefaultlibs
 if exist HOSTC.EXE del HOSTC.EXE
 if exist PLUGC.DLL del PLUGC.DLL
 wcc386 -zq -s -ecc -bt=nt -i=..\..\..\sdk HOSTC.C

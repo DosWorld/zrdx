@@ -3,7 +3,7 @@
  * (C) 2026, Viacheslav Komenda
  *
  * Task 213: ADVAPI32.DLL (imports through TADV.LNK). Prints
- * "ADV: ok" or "ADV: fail NN".
+ * "ADV: ok" or "ADV: fail NNN".
  */
 #include "tw32.h"
 
@@ -11,12 +11,8 @@ typedef unsigned short WCH;
 
 #define HKLM ((HANDLE) 0x80000002UL)
 
-extern void dos_print(const char *text);
-#pragma aux dos_print = \
-    "mov ah, 9" \
-    "int 21h" \
-    parm [edx] \
-    modify [eax];
+#define TNAME "ADV"
+#include "tcheck.h"
 
 extern int W AdUserA(char *, DWORD *);
 extern int W AdUserW(WCH *, DWORD *);
@@ -30,20 +26,6 @@ extern long W AdClose(HANDLE);
 extern int W AdToken(HANDLE, DWORD, HANDLE *);
 extern int W AdInfo(HANDLE, DWORD, void *, DWORD, DWORD *);
 extern unsigned char W AdRandom(void *, DWORD);
-
-static int step;
-
-static void fail(void)
-{
-    static char text[] = "\r\nADV: fail 00\r\n$";
-
-    text[14] = (char)('0' + step / 10);
-    text[15] = (char)('0' + step % 10);
-    dos_print(text);
-    ExitProcess(1);
-}
-
-#define CHECK(c) do { step++; if (!(c)) fail(); } while (0)
 
 static void tests(void)
 {

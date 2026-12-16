@@ -848,3 +848,39 @@ chronological order.
 Project paused (2026-12-15)
   - BUILD.MD: full test set, NASM warning and runner notes
     brought up to date; docs/RESUME.MD is the resume point.
+
+Project resumed (2026-12-16)
+  - docs/RESUME.MD and its link in CLAUDE.md removed.
+[T121] GetKeyState/GetAsyncKeyState from the BIOS (2026-12-16)
+  - U32MISC.C: table of 12 keys and one key_state() for both
+    calls; reads 0x417, 0x418, 0x496. Request of tforth
+    (tforth/docs/KEYSTATE.TXT).
+[T122] Tests for T121 (2026-12-16)
+  - TUSR.C: 5 new checks (32 in all) write the BIOS bytes
+    under cli and restore them; the old USER32.DL fails at 28.
+  - By hand: real keys (monitor sendkey) in QEMU on RAW, XMS
+    and VCPI; all 12 keys right, arrow and letter give 0.
+  - DOSBox-X VCPI faults for any Win32 program, a plain
+    WriteFile too (known, see BUILD.MD).
+[T123] Documentation and delivery of T121 (2026-12-16)
+  - WIN32.MD "Key state", root history.txt. Full test set
+    passed; bin/USER32.DL replaced, all other files in bin/
+    identical to the fresh build.
+[T124] Shared tests/win32/TCHECK.H (B44) (2026-12-16)
+  - dos_print, step, fail(), CHECK for 16 tests (TNLF too);
+    the number has three digits and its place is counted from
+    the end of the text. Before, "fail 0028" meant step 28.
+[T125] Offset in TCRT, TFILE, TIO, pe/c/HOSTC.C (2026-12-16)
+  - Every changed test was made to fail once in a scratch copy:
+    the number is right in all. CHECK with LACK passed; bin/
+    is identical to the fresh build. Found: B45, B46.
+[T126] Tests: no copies of the output helpers (B46) (2026-12-16)
+  - DOSPRINT.H (dos_print) for TCHECK.H, T2, TSEHX, TTLSD; nine
+    say() tests use TCHECK.H. say() stays in TOPT and TWFS
+    (run-time strings) and in TFMT, TSCAN, TUCRT.
+[T127] Lines up to 65 columns in 28 files (B45) (2026-12-16)
+  - Layout only: all 15 files of bin/ identical to the fresh
+    build. build.bat and MEMSTR.ASM changed from LF to CRLF.
+[T128] Line width check in DOCCHECK.PY (B45) (2026-12-16)
+  - T126-T128: CHECK with LACK, TESTTMP, TESTWFS, DOCCHECK and
+    MKCHECK passed. Not run: build.bat on Windows (B47).

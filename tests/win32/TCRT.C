@@ -5,8 +5,12 @@
  * Task 189: a program that uses MSVCRT.DLL only for the start-up
  * contract. Run as TCRT.EXE a "b c" d\"e: checks argc/argv, the
  * environment, _initterm, _controlfp, then exits with code 7 and
- * the atexit handlers print C, B, A. Prints "CRT: ok" first.
+ * the atexit handlers print C, B, A. Prints "CRT: ok" first
+ * or "CRT: fail NNN".
  */
+#define TNAME "CRT"
+#include "tcheck.h"
+
 extern int __cdecl __getmainargs(int *, char ***, char ***, int,
                                  void *);
 extern int __cdecl atexit(void (__cdecl *)(void));
@@ -20,48 +24,21 @@ extern char ***__cdecl __p___initenv(void);
 extern __declspec(dllimport) char *_acmdln;
 extern int __cdecl __zrdx_split(const char *, char **, char *);
 
-extern int __stdcall WriteFile(void *, const void *,
-                               unsigned long,
-                               unsigned long *, void *);
-extern void *__stdcall GetStdHandle(unsigned long);
-
-static void say(const char *s)
-{
-    unsigned long n = 0, w;
-
-    while (s[n])
-        n++;
-    WriteFile(GetStdHandle(0xFFFFFFF5UL), s, n, &w, 0);
-}
-
-static int step;
 static char order[8];
-
-static void fail(void)
-{
-    char t[] = "\r\nCRT: fail 00\r\n";
-
-    t[13] = (char)('0' + step / 10);
-    t[14] = (char)('0' + step % 10);
-    say(t);
-    exit(1);
-}
-
-#define CHECK(c) do { step++; if (!(c)) fail(); } while (0)
 
 static void h_a(void)
 {
-    say("A\r\n");
+    dos_print("A\r\n$");
 }
 
 static void h_b(void)
 {
-    say("B\r\n");
+    dos_print("B\r\n$");
 }
 
 static void h_c(void)
 {
-    say("C\r\n");
+    dos_print("C\r\n$");
 }
 
 static void t1(void)
@@ -139,6 +116,6 @@ void mainCRTStartup(void)
     atexit(h_a);
     atexit(h_b);
     atexit(h_c);
-    say("\r\nCRT: ok\r\n");
+    dos_print("\r\nCRT: ok\r\n$");
     exit(7);
 }

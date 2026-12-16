@@ -4,9 +4,11 @@
  *
  * Task 205: exceptions. DPMI exceptions and RaiseException
  * reach hand made frames of the FS:[0] chain. Prints "SEH: ok"
- * or "SEH: fail NN".
+ * or "SEH: fail NNN".
  */
 #include "tw32.h"
+#define TNAME "SEH"
+#include "tcheck.h"
 #include "tseh.h"
 
 /* xor edx,edx; xor ecx,ecx; div ecx; mov eax,ecx */
@@ -32,22 +34,9 @@ extern void fpdiv(DWORD * result);
     parm [edi] \
     modify [eax ecx edx];
 
-static int step;
 static DWORD got_code, got_eax, got_np, got_i0, got_i1;
 static void *got_frame, *got_addr;
 static int calls, order[4];
-
-static void fail(void)
-{
-    static char text[] = "\r\nSEH: fail 00\r\n$";
-
-    text[14] = (char)('0' + step / 10);
-    text[15] = (char)('0' + step % 10);
-    dos_print(text);
-    ExitProcess(1);
-}
-
-#define CHECK(c) do { step++; if (!(c)) fail(); } while (0)
 
 EH(h_cont)
 {

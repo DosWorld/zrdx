@@ -7,13 +7,7 @@
  */
 #include "tw32.h"
 
-extern void dos_print(const char *text);
-#pragma aux dos_print = \
-    "mov ah, 9" \
-    "int 21h" \
-    parm [edx] \
-    modify [eax];
-
+#include "dosprint.h"
 /* xor edx,edx; xor ecx,ecx; div ecx */
 extern void div0(void);
 #pragma aux div0 = 0x31 0xD2 0x31 0xC9 0xF7 0xF1 \

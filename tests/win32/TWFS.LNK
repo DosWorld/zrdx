@@ -4,8 +4,10 @@ file TWFS.OBJ
 option start=_mainCRTStartup
 option nodefaultlibs
 import '_CreateFileW@28' KERNEL32.CreateFileW
-import '_GetFileInformationByHandle@8' KERNEL32.GetFileInformationByHandle
-import '_FileTimeToLocalFileTime@8' KERNEL32.FileTimeToLocalFileTime
+import '_GetFileInformationByHandle@8'
+    KERNEL32.GetFileInformationByHandle
+import '_FileTimeToLocalFileTime@8'
+    KERNEL32.FileTimeToLocalFileTime
 import '_FileTimeToDosDateTime@12' KERNEL32.FileTimeToDosDateTime
 import '_SystemTimeToFileTime@8' KERNEL32.SystemTimeToFileTime
 import '_GetFileAttributesW@4' KERNEL32.GetFileAttributesW
@@ -15,8 +17,10 @@ import '_FindNextFileW@8' KERNEL32.FindNextFileW
 import '_FindClose@4' KERNEL32.FindClose
 import '_GetDiskFreeSpaceExA@16' KERNEL32.GetDiskFreeSpaceExA
 import '_GetLastError@0' KERNEL32.GetLastError
-import '_QueryPerformanceCounter@4' KERNEL32.QueryPerformanceCounter
-import '_QueryPerformanceFrequency@4' KERNEL32.QueryPerformanceFrequency
+import '_QueryPerformanceCounter@4'
+    KERNEL32.QueryPerformanceCounter
+import '_QueryPerformanceFrequency@4'
+    KERNEL32.QueryPerformanceFrequency
 import '_GetTickCount@0' KERNEL32.GetTickCount
 import __chsize MSVCRT._chsize
 import __wmkdir MSVCRT._wmkdir

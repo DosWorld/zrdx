@@ -1,4 +1,8 @@
 Version 0.54OSE
+- GetKeyState and GetAsyncKeyState of USER32 report Shift,
+  Ctrl, Alt (left and right too) and Caps, Num, Scroll Lock
+  from the BIOS data area; they always returned 0 before
+  (docs/WIN32.MD; test tests/win32/TUSR.C).
 - GetModuleHandleA("DPMI?") returns (HANDLE)1 (a flag, not a
   module) so a program can detect DOS/DPMI; Windows gives NULL.
   GetProcAddress and FreeLibrary fail cleanly with it

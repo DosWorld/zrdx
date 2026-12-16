@@ -4,30 +4,12 @@
  *
  * Task 186: one check per exported function of the heap,
  * Global/Local, TLS, critical section, Interlocked and event
- * groups. Prints "MEM: ok" or "MEM: fail NN".
+ * groups. Prints "MEM: ok" or "MEM: fail NNN".
  */
 #include "tw32.h"
 
-extern void dos_print(const char *text);
-#pragma aux dos_print = \
-    "mov ah, 9" \
-    "int 21h" \
-    parm [edx] \
-    modify [eax];
-
-static int step;
-
-static void fail(void)
-{
-    static char text[] = "\r\nMEM: fail 00\r\n$";
-
-    text[13] = (char)('0' + step / 10);
-    text[14] = (char)('0' + step % 10);
-    dos_print(text);
-    ExitProcess(1);
-}
-
-#define CHECK(c) do { step++; if (!(c)) fail(); } while (0)
+#define TNAME "MEM"
+#include "tcheck.h"
 
 static void heap_tests(void)
 {

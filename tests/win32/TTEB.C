@@ -3,16 +3,12 @@
  * (C) 2026, Viacheslav Komenda
  *
  * Task 204: TEB and PEB through FS. Prints "TEB: ok" or
- * "TEB: fail NN".
+ * "TEB: fail NNN".
  */
 #include "tw32.h"
 
-extern void dos_print(const char *text);
-#pragma aux dos_print = \
-    "mov ah, 9" \
-    "int 21h" \
-    parm [edx] \
-    modify [eax];
+#define TNAME "TEB"
+#include "tcheck.h"
 
 extern DWORD fs_get(DWORD off);
 #pragma aux fs_get = \
@@ -31,20 +27,6 @@ extern DWORD fs_sel(void);
     "xor eax, eax" \
     "mov ax, fs" \
     value [eax];
-
-static int step;
-
-static void fail(void)
-{
-    static char text[] = "\r\nTEB: fail 00\r\n$";
-
-    text[14] = (char)('0' + step / 10);
-    text[15] = (char)('0' + step % 10);
-    dos_print(text);
-    ExitProcess(1);
-}
-
-#define CHECK(c) do { step++; if (!(c)) fail(); } while (0)
 
 static void teb_tests(void)
 {

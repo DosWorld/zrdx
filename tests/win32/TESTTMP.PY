@@ -100,6 +100,8 @@ def build_dlls(tmp, args):
     shutil.copytree(ROOT / "sdk", tmp / "sdk")
     shutil.copy2(HERE / "TTMP.C", tmp / "win32" / "TTMP.C")
     shutil.copy2(HERE / "TTMP.LNK", tmp / "win32" / "TTMP.LNK")
+    for h in ("TCHECK.H", "DOSPRINT.H"):
+        shutil.copy2(HERE / h, tmp / "win32" / h)
     shutil.copy2(HERE / "T1.C", tmp / "win32" / "T1.C")
     shutil.copy2(HERE / "TFLT.C", tmp / "win32" / "TFLT.C")
     bat = [

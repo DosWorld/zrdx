@@ -4,17 +4,13 @@
  *
  * Task 179: one check per exported function of KERNEL32.DLL and
  * USER32.DLL, written from the documented behaviour. Prints
- * "API: ok" or "API: fail X" (X = the number of the check).
+ * "API: ok" or "API: fail NNN" (NNN = the check number).
  * Built without a C runtime.
  */
 #include "tw32.h"
 
-extern void dos_print(const char *text);
-#pragma aux dos_print = \
-    "mov ah, 9" \
-    "int 21h" \
-    parm [edx] \
-    modify [eax];
+#define TNAME "API"
+#include "tcheck.h"
 
 extern void dos_del(const char *name);
 #pragma aux dos_del = \
@@ -22,8 +18,6 @@ extern void dos_del(const char *name);
     "int 21h" \
     parm [edx] \
     modify [eax];
-
-static int step;
 
 static int same(const char *a, const char *b)
 {
@@ -42,18 +36,6 @@ static int len(const char *s)
         n++;
     return n;
 }
-
-static void fail(void)
-{
-    static char text[] = "\r\nAPI: fail 00\r\n$";
-
-    text[12] = (char)('0' + step / 10);
-    text[13] = (char)('0' + step % 10);
-    dos_print(text);
-    ExitProcess(1);
-}
-
-#define CHECK(c) do { step++; if (!(c)) fail(); } while (0)
 
 static void process_tests(void)
 {

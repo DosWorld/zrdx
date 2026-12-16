@@ -2,18 +2,11 @@
  * This file is part of the ZRDX OSE project
  * (C) 2026, Viacheslav Komenda
  *
- * Shared pieces of the exception tests: console output, FS:[0]
- * access, the NT structures and hand made frames.
+ * Shared pieces of the exception tests: FS:[0] access,
+ * the NT structures and hand made frames.
  */
 #ifndef TSEH_H
 #define TSEH_H
-
-extern void dos_print(const char *text);
-#pragma aux dos_print = \
-    "mov ah, 9" \
-    "int 21h" \
-    parm [edx] \
-    modify [eax];
 
 extern DWORD fs_get(DWORD off);
 #pragma aux fs_get = \

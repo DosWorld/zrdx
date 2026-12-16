@@ -21,7 +21,8 @@ extern char *__cdecl strcpy(char *d, const char *s);
 extern char *__cdecl strncpy(char *d, const char *s, DWORD n);
 extern char *__cdecl strcat(char *d, const char *s);
 extern int __cdecl strcmp(const char *a, const char *b);
-extern int __cdecl strncmp(const char *a, const char *b, DWORD n);
+extern int __cdecl strncmp(const char *a, const char *b,
+                           DWORD n);
 extern char *__cdecl strchr(const char *s, int c);
 extern char *__cdecl strrchr(const char *s, int c);
 

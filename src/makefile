@@ -16,15 +16,17 @@
 #   python MKTOOLS.PY          build ZBIND0/ZCONF0/ALIGN0.EXE
 #   wmake                      build binder\zbind.exe, zconf.exe,
 #                              aligner.exe (dual Win32 + DOS,
-#                              stub-pmx bound), zrdxdpmi.exe (host +
-#                              PE loader) and the stubs
+#                              stub-pmx bound), zrdxdpmi.exe
+#                              (host + PE loader) and the stubs
 #                              (stub-le.exe, stub-pe.exe,
 #                              stub-pmx.exe, stub-rdf.exe) in
-#                              binder\. On Windows, run build.bat.
+#                              binder\. On Windows, run
+#                              build.bat.
 #   Stubs are packed to 14 KB, stub-pmx to 18 KB; see
 #   docs/BUILD.MD.
-#   wmake install              copy binder\ tools/stubs, zconf.exe
-#                              and zrdxdpmi.exe to ..\bin
+#   wmake install              copy binder\ tools/stubs,
+#                              zconf.exe and zrdxdpmi.exe
+#                              to ..\bin
 #   wmake clean                remove intermediate files and
 #                              built programs
 #

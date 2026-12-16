@@ -22,7 +22,8 @@ void mainCRTStartup(void)
             GetStdHandle(0xFFFFFFF5UL) != (HANDLE) 8 ||
             GetStdHandle(0xFFFFFFF4UL) != (HANDLE) 12)
         ExitProcess(1);
-    if (HeapReAlloc(h, 0, HeapAlloc(h, 0, 16), 0xFFFFFFFFUL) != 0)
+    if (HeapReAlloc(h, 0, HeapAlloc(h, 0, 16),
+                    0xFFFFFFFFUL) != 0)
         ExitProcess(2);
     ExitProcess(0);
 }

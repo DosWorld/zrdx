@@ -66,4 +66,6 @@ its voice notification via `~/bin/say.cmd` is used (decision
 Line width: zrdx sources and docs are kept within 65 columns
 (user decisions 2026-12-14: Python sources, docs/*.MD). The
 root `README.MD` is an external-facing document and is exempt
-from this formatting.
+from this formatting. `tests/build/DOCCHECK.PY` checks all text
+files; it also skips `CLAUDE.md`, `LICENSE`, both history
+files, the DPMI and VCPI specifications and `*.TSV` tables.

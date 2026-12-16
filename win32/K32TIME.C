@@ -160,7 +160,8 @@ BOOL WINAPI FileTimeToSystemTime(const FileTime *ft, SysTime *st)
     return TRUE;
 }
 
-BOOL WINAPI FileTimeToLocalFileTime(const FileTime *ft, FileTime *out)
+BOOL WINAPI FileTimeToLocalFileTime(const FileTime *ft,
+                                    FileTime *out)
 {
     DWORD lo, hi;
     W32T("FileTimeToLocalFileTime");
@@ -243,7 +244,10 @@ void WINAPI GetSystemTimeAsFileTime(FileTime *ft)
     SystemTimeToFileTime(&st, ft);
 }
 
-/* PIT channel 0 read-back (0xC2): returns (status << 16) | count */
+/*
+ * PIT channel 0 read-back (0xC2): returns
+ * (status << 16) | count
+ */
 static __inline__ DWORD pit_c2(void)
 {
     DWORD v;
@@ -259,7 +263,10 @@ static __inline__ DWORD pit_c2(void)
     return v;
 }
 
-/* low 32 bits of (hi:lo * 1000) / 1193182 using hardware 32-bit mul/div */
+/*
+ * low 32 bits of (hi:lo * 1000) / 1193182 using hardware
+ * 32-bit mul/div
+ */
 static __inline__ DWORD qpc_to_ms(DWORD lo, DWORD hi)
 {
     __asm__ __volatile__("mov $1000, %%ecx\n\tmul %%ecx\n\t"
@@ -273,7 +280,10 @@ static __inline__ DWORD qpc_to_ms(DWORD lo, DWORD hi)
     return lo;
 }
 
-/* BDA tick count (18.2 Hz), detecting midnight wraps without clearing 0040:0070h */
+/*
+ * BDA tick count (18.2 Hz), detecting midnight wraps
+ * without clearing 0040:0070h
+ */
 static DWORD bda_ticks(void)
 {
     static DWORD wraps, prev;
@@ -287,7 +297,10 @@ static DWORD bda_ticks(void)
     return cur + wraps * TICKS_DAY;
 }
 
-/* elapsed 1,193,182 Hz counts within current 65536-tick PIT channel 0 cycle */
+/*
+ * elapsed 1,193,182 Hz counts within current 65536-tick PIT
+ * channel 0 cycle
+ */
 static DWORD pit_sub(void)
 {
     DWORD raw = pit_c2();
@@ -295,13 +308,17 @@ static DWORD pit_sub(void)
     DWORD cnt = raw & 0xFFFFUL;
 
     if (((st >> 1) & 3UL) == 3UL) {
-        DWORD half = (cnt == 0) ? 32767UL : ((65536UL - cnt) >> 1);
+        DWORD half = (cnt == 0) ? 32767UL :
+                     ((65536UL - cnt) >> 1);
         return half + ((st & 0x80UL) ? 0UL : 32768UL);
     }
     return cnt == 0 ? 0UL : ((65536UL - cnt) & 0xFFFFUL);
 }
 
-/* monotonic 64-bit counter at 1,193,182 Hz from BDA ticks and PIT channel 0 */
+/*
+ * monotonic 64-bit counter at 1,193,182 Hz from BDA ticks
+ * and PIT channel 0
+ */
 static void qpc_read(DWORD *out_lo, DWORD *out_hi)
 {
     static DWORD last_b, last_sub;
@@ -319,7 +336,8 @@ static void qpc_read(DWORD *out_lo, DWORD *out_hi)
     if (init) {
         if (b2 == last_b && last_sub >= 49152UL && sub < 16384UL)
             b2++;
-        else if (b2 + 1UL == last_b && sub < 16384UL && last_sub < 16384UL)
+        else if (b2 + 1UL == last_b && sub < 16384UL &&
+                 last_sub < 16384UL)
             b2++;
         else if (b2 == last_b + 1UL && sub >= 65400UL &&
                  last_sub >= 65000UL && sub >= last_sub)

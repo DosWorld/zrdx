@@ -10,7 +10,8 @@ import '_DeleteCriticalSection@4' KERNEL32.DeleteCriticalSection
 import '_EnterCriticalSection@4' KERNEL32.EnterCriticalSection
 import '_ExitProcess@4' KERNEL32.ExitProcess
 import '_GetCurrentDirectoryA@8' KERNEL32.GetCurrentDirectoryA
-import '_GetEnvironmentVariableW@12' KERNEL32.GetEnvironmentVariableW
+import '_GetEnvironmentVariableW@12'
+    KERNEL32.GetEnvironmentVariableW
 import '_GetFileSizeEx@8' KERNEL32.GetFileSizeEx
 import '_GetLastError@0' KERNEL32.GetLastError
 import '_GetProcessHeap@0' KERNEL32.GetProcessHeap
@@ -24,16 +25,21 @@ import '_HeapDestroy@4' KERNEL32.HeapDestroy
 import '_HeapFree@12' KERNEL32.HeapFree
 import '_HeapReAlloc@16' KERNEL32.HeapReAlloc
 import '_HeapSize@12' KERNEL32.HeapSize
-import '_InitializeCriticalSection@4' KERNEL32.InitializeCriticalSection
-import '_InterlockedCompareExchange@12' KERNEL32.InterlockedCompareExchange
+import '_InitializeCriticalSection@4'
+    KERNEL32.InitializeCriticalSection
+import '_InterlockedCompareExchange@12'
+    KERNEL32.InterlockedCompareExchange
 import '_InterlockedDecrement@4' KERNEL32.InterlockedDecrement
 import '_InterlockedExchange@8' KERNEL32.InterlockedExchange
-import '_InterlockedExchangeAdd@8' KERNEL32.InterlockedExchangeAdd
+import '_InterlockedExchangeAdd@8'
+    KERNEL32.InterlockedExchangeAdd
 import '_InterlockedIncrement@4' KERNEL32.InterlockedIncrement
 import '_LeaveCriticalSection@4' KERNEL32.LeaveCriticalSection
-import '_QueryPerformanceCounter@4' KERNEL32.QueryPerformanceCounter
+import '_QueryPerformanceCounter@4'
+    KERNEL32.QueryPerformanceCounter
 import '_ReadFile@20' KERNEL32.ReadFile
-import '_SetEnvironmentVariableW@8' KERNEL32.SetEnvironmentVariableW
+import '_SetEnvironmentVariableW@8'
+    KERNEL32.SetEnvironmentVariableW
 import '_Sleep@4' KERNEL32.Sleep
 import '_VirtualAlloc@16' KERNEL32.VirtualAlloc
 import '_VirtualFree@12' KERNEL32.VirtualFree

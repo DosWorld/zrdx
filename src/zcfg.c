@@ -59,7 +59,8 @@ int zf_create(const char *path)
 {
     if (path == NULL)
         return -1;
-    return open(path, O_RDWR | O_CREAT | O_TRUNC | O_BINARY, 0666);
+    return open(path, O_RDWR | O_CREAT | O_TRUNC | O_BINARY,
+                0666);
 }
 
 int zf_close(int fd)
@@ -73,7 +74,8 @@ unsigned zf_read(int fd, void *buf, unsigned count)
 {
     long n;
 
-    if (fd < 0 || count > 0x7FFFU || (count != 0U && buf == NULL))
+    if (fd < 0 || count > 0x7FFFU ||
+        (count != 0U && buf == NULL))
         return (unsigned)-1;
     if (count == 0U)
         return 0U;
@@ -85,7 +87,8 @@ unsigned zf_write(int fd, const void *buf, unsigned count)
 {
     long n;
 
-    if (fd < 0 || count > 0x7FFFU || (count != 0U && buf == NULL))
+    if (fd < 0 || count > 0x7FFFU ||
+        (count != 0U && buf == NULL))
         return (unsigned)-1;
     if (count == 0U)
         return 0U;
@@ -155,7 +158,8 @@ void zcfg_defaults(struct zcfg *c)
     c->lowmem = 0xF000;
 }
 
-int zcfg_read(int fd, struct zcfg *c, long *payload_end, int *had_trailer)
+int zcfg_read(int fd, struct zcfg *c, long *payload_end,
+              int *had_trailer)
 {
     unsigned char buf[14];
     long fsize;
@@ -184,7 +188,8 @@ int zcfg_read(int fd, struct zcfg *c, long *payload_end, int *had_trailer)
                      ((unsigned long)buf[9] << 8) |
                      ((unsigned long)buf[10] << 16) |
                      ((unsigned long)buf[11] << 24);
-            c->lowmem = (unsigned)buf[12] | ((unsigned)buf[13] << 8);
+            c->lowmem = (unsigned)buf[12] |
+                        ((unsigned)buf[13] << 8);
         }
     }
     if (payload_end != NULL)

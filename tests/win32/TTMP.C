@@ -4,8 +4,11 @@
  *
  * Tests of MoveFileExW, GetTempPathW, GetTempFileNameW,
  * _wopen with _O_TEMPORARY and the fopen mode hints D, S, T.
- * Prints "TMP: ok" or "TMP: fail NN" (NN = check number).
+ * Prints "TMP: ok" or "TMP: fail NNN" (NNN = check number).
  */
+#define TNAME "TMP"
+#include "tcheck.h"
+
 typedef unsigned short WCHAR;
 typedef unsigned long DWORD;
 typedef unsigned int UINT;
@@ -15,7 +18,6 @@ typedef struct FILE_S FILE_S;
 
 #define INVALID_HANDLE_VALUE ((HANDLE)-1L)
 #define NOATTR 0xFFFFFFFFUL
-#define STD_OUTPUT_HANDLE 0xFFFFFFF5UL
 #define GENERIC_READ 0x80000000UL
 #define GENERIC_WRITE 0x40000000UL
 #define CREATE_ALWAYS 2UL
@@ -23,13 +25,13 @@ typedef struct FILE_S FILE_S;
 #define O_TEMP_RW 0x8742
 
 extern HANDLE __stdcall CreateFileW(const WCHAR *, DWORD, DWORD,
-                                    void *, DWORD, DWORD, HANDLE);
+                                    void *, DWORD, DWORD,
+                                    HANDLE);
 extern BOOL __stdcall WriteFile(HANDLE, const void *, DWORD,
                                 DWORD *, void *);
 extern BOOL __stdcall ReadFile(HANDLE, void *, DWORD, DWORD *,
                                void *);
 extern BOOL __stdcall CloseHandle(HANDLE);
-extern HANDLE __stdcall GetStdHandle(DWORD);
 extern DWORD __stdcall GetFileAttributesW(const WCHAR *);
 extern HANDLE __stdcall FindFirstFileW(const WCHAR *, void *);
 extern BOOL __stdcall MoveFileExW(const WCHAR *, const WCHAR *,
@@ -58,30 +60,6 @@ extern int __cdecl _wcsicmp(const WCHAR *, const WCHAR *);
 extern void __cdecl exit(int);
 
 void *volatile tmp_anchor = (void *)&tmp_anchor;
-static int step;
-
-static void say(const char *s)
-{
-    unsigned long n = 0, w;
-
-    while (s[n])
-        n++;
-    WriteFile(GetStdHandle(STD_OUTPUT_HANDLE), s, n, &w, 0);
-}
-
-static void fail(void)
-{
-    static char t[] = "\r\nTMP: fail 000\r\n";
-    int n = step > 999 ? 999 : step;
-
-    t[12] = (char)('0' + n / 100);
-    t[13] = (char)('0' + (n / 10) % 10);
-    t[14] = (char)('0' + n % 10);
-    say(t);
-    exit(1);
-}
-
-#define CHECK(c) do { step++; if (!(c)) fail(); } while (0)
 
 static WCHAR *wide(WCHAR *d, const char *s)
 {
@@ -343,6 +321,6 @@ void mainCRTStartup(void)
     path_tests();
     name_tests();
     temp_tests();
-    say("\r\nTMP: ok\r\n");
+    dos_print("\r\nTMP: ok\r\n$");
     exit(0);
 }

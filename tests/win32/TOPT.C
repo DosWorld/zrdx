@@ -2,12 +2,16 @@
  * This file is part of the ZRDX OSE project
  * (C) 2026, Viacheslav Komenda
  *
- * Automated torture tests and micro-benchmarks for ZRDX Win32/CRT
- * 32-bit assembly primitives (MEMSTR.ASM), hot-path optimizations
- * (KERNEL32 heap/file/time/TLS, MSVCRT/UCRTBASE stdio/float/math/SEH),
- * and flat-memory NULL/IVT safety guards.
+ * Automated torture tests and micro-benchmarks for ZRDX
+ * Win32/CRT 32-bit assembly primitives (MEMSTR.ASM), hot-path
+ * optimizations (KERNEL32 heap/file/time/TLS, MSVCRT/UCRTBASE
+ * stdio/float/math/SEH), and flat-memory NULL/IVT safety
+ * guards.
  * Prints "OPT: ok" or "OPT: fail NNN".
  */
+#define TNAME "OPT"
+#include "tcheck.h"
+
 typedef unsigned char BYTE;
 typedef unsigned short WORD;
 typedef unsigned short WCHAR;
@@ -46,19 +50,23 @@ typedef struct MBI_S {
 typedef char chk_mbi_sz[sizeof(MBI_S) == 28 ? 1 : -1];
 
 extern HANDLE __stdcall GetStdHandle(DWORD);
-extern BOOL __stdcall WriteFile(HANDLE, const void *, DWORD, DWORD *, void *);
-extern BOOL __stdcall ReadFile(HANDLE, void *, DWORD, DWORD *, void *);
-extern HANDLE __stdcall CreateFileA(const char *, DWORD, DWORD, void *,
+extern BOOL __stdcall WriteFile(HANDLE, const void *, DWORD,
+                                DWORD *, void *);
+extern BOOL __stdcall ReadFile(HANDLE, void *, DWORD, DWORD *,
+                               void *);
+extern HANDLE __stdcall CreateFileA(const char *, DWORD, DWORD,
+                                    void *,
                                     DWORD, DWORD, HANDLE);
 extern BOOL __stdcall CloseHandle(HANDLE);
 extern BOOL __stdcall DeleteFileA(const char *);
 extern BOOL __stdcall GetFileSizeEx(HANDLE, ULARGE_S *);
 extern DWORD __stdcall GetCurrentDirectoryA(DWORD, char *);
 extern DWORD __stdcall GetTempPathA(DWORD, char *);
-extern DWORD __stdcall GetEnvironmentVariableW(const WCHAR *, WCHAR *, DWORD);
-extern BOOL __stdcall SetEnvironmentVariableW(const WCHAR *, const WCHAR *);
+extern DWORD __stdcall GetEnvironmentVariableW(const WCHAR *,
+                                               WCHAR *, DWORD);
+extern BOOL __stdcall SetEnvironmentVariableW(const WCHAR *,
+                                              const WCHAR *);
 extern DWORD __stdcall GetLastError(void);
-extern void __stdcall ExitProcess(DWORD);
 
 extern HANDLE __stdcall GetProcessHeap(void);
 extern HANDLE __stdcall HeapCreate(DWORD, DWORD, DWORD);
@@ -71,7 +79,8 @@ extern DWORD __stdcall HeapCompact(HANDLE, DWORD);
 
 extern void *__stdcall VirtualAlloc(void *, DWORD, DWORD, DWORD);
 extern BOOL __stdcall VirtualFree(void *, DWORD, DWORD);
-extern DWORD __stdcall VirtualQuery(const void *, MBI_S *, DWORD);
+extern DWORD __stdcall VirtualQuery(const void *, MBI_S *,
+                                    DWORD);
 
 extern void __stdcall InitializeCriticalSection(void *);
 extern void __stdcall EnterCriticalSection(void *);
@@ -81,7 +90,8 @@ extern LONG __stdcall InterlockedIncrement(LONG *);
 extern LONG __stdcall InterlockedDecrement(LONG *);
 extern LONG __stdcall InterlockedExchange(LONG *, LONG);
 extern LONG __stdcall InterlockedExchangeAdd(LONG *, LONG);
-extern LONG __stdcall InterlockedCompareExchange(LONG *, LONG, LONG);
+extern LONG __stdcall InterlockedCompareExchange(LONG *, LONG,
+                                                 LONG);
 
 extern BOOL __stdcall QueryPerformanceCounter(ULARGE_S *);
 extern DWORD __stdcall GetTickCount(void);
@@ -99,7 +109,8 @@ extern void __stdcall NtMove(void *, const void *, DWORD);
 extern void __stdcall NtZero(void *, DWORD);
 
 extern WCHAR **__stdcall ShArgv(const WCHAR *, int *);
-extern LONG __stdcall ShFolderA(HANDLE, int, HANDLE, DWORD, char *);
+extern LONG __stdcall ShFolderA(HANDLE, int, HANDLE, DWORD,
+                                char *);
 extern BOOL __stdcall ShSpecialA(HANDLE, char *, int, BOOL);
 
 extern BYTE __stdcall AdRandom(void *, DWORD);
@@ -128,11 +139,15 @@ extern void __cdecl free(void *);
 extern void *__cdecl fopen(const char *, const char *);
 extern int __cdecl fclose(void *);
 extern int __cdecl fflush(void *);
-extern unsigned __cdecl fread(void *, unsigned, unsigned, void *);
-extern unsigned __cdecl fwrite(const void *, unsigned, unsigned, void *);
+extern unsigned __cdecl fread(void *, unsigned, unsigned,
+                              void *);
+extern unsigned __cdecl fwrite(const void *, unsigned, unsigned,
+                               void *);
 extern int __cdecl sprintf(char *, const char *, ...);
-extern int __cdecl _snprintf(char *, unsigned, const char *, ...);
-extern int __cdecl _snwprintf(WCHAR *, unsigned, const WCHAR *, ...);
+extern int __cdecl _snprintf(char *, unsigned, const char *,
+                             ...);
+extern int __cdecl _snwprintf(WCHAR *, unsigned, const WCHAR *,
+                              ...);
 extern int __cdecl _scprintf(const char *, ...);
 extern WCHAR *__cdecl _ltow(long, WCHAR *, int);
 extern WCHAR *__cdecl _itow(int, WCHAR *, int);
@@ -149,7 +164,8 @@ extern int __cdecl _setjmp(DWORD *);
 extern void __cdecl longjmp(DWORD *, int);
 
 extern void *__cdecl ucrt_iob(unsigned);
-extern unsigned __cdecl ucrt_fwrite(const void *, unsigned, unsigned, void *);
+extern unsigned __cdecl ucrt_fwrite(const void *, unsigned,
+                                    unsigned, void *);
 extern int __cdecl ucrt_fflush(void *);
 
 extern DWORD read_eflags(void);
@@ -182,8 +198,6 @@ int fltused_;
 char _8087 = 3;
 void * volatile opt_anchor = (void *)&opt_anchor;
 
-static int step;
-
 static void say(const char *s)
 {
     DWORD n = 0, w;
@@ -192,20 +206,6 @@ static void say(const char *s)
         n++;
     WriteFile(GetStdHandle(STD_OUTPUT_HANDLE), s, n, &w, 0);
 }
-
-static void fail(void)
-{
-    static char t[] = "\r\nOPT: fail 000\r\n";
-    int n = step > 999 ? 999 : step;
-
-    t[12] = (char)('0' + n / 100);
-    t[13] = (char)('0' + (n / 10) % 10);
-    t[14] = (char)('0' + n % 10);
-    say(t);
-    ExitProcess(1UL);
-}
-
-#define CHECK(c) do { step++; if (!(c)) fail(); } while (0)
 
 static BYTE pat_byte(unsigned idx)
 {
@@ -300,10 +300,14 @@ static void memstr_tests(void)
     }
     CHECK(1);
 
-    /* 3. memset across alignments 0..7, lengths 0..65, high/signed bytes */
+    /*
+     * 3. memset across alignments 0..7, lengths 0..65,
+     * high/signed bytes
+     */
     for (da = 0; da < 8; da++) {
         for (len = 0; len <= 65; len++) {
-            int fill_val = (int)(0x12345600UL | (DWORD)pat_byte(da + len));
+            int fill_val = (int)(0x12345600UL |
+                                 (DWORD)pat_byte(da + len));
             BYTE want = (BYTE)fill_val;
 
             ref_fill(dst, sizeof(dst), 0x33);
@@ -323,7 +327,9 @@ static void memstr_tests(void)
     }
     CHECK(1);
 
-    /* 4. memcmp unsigned ordering & dword-boundary differences */
+    /*
+     * 4. memcmp unsigned ordering & dword-boundary differences
+     */
     for (da = 0; da < 4; da++) {
         for (sa = 0; sa < 4; sa++) {
             for (len = 0; len <= 37; len++) {
@@ -358,8 +364,10 @@ static void memstr_tests(void)
     CHECK(memchr(src, 0x40, 0) == 0);
     CHECK(memchr(src + 1, 0x41, 1) == (void *)(src + 1));
 
-    /* 6. Narrow C strings: strlen, strcpy, strncpy, strcat, strcmp,
-          strncmp, strchr, strrchr */
+    /*
+     * 6. Narrow C strings: strlen, strcpy, strncpy, strcat,
+     * strcmp, strncmp, strchr, strrchr
+     */
     for (da = 0; da < 4; da++) {
         char *p = sbuf + da;
 
@@ -378,7 +386,8 @@ static void memstr_tests(void)
 
     memset(sbuf2, 0x55, 32);
     CHECK(strncpy(sbuf2, "ABCDE", 3) == sbuf2);
-    CHECK(sbuf2[0] == 'A' && sbuf2[1] == 'B' && sbuf2[2] == 'C' &&
+    CHECK(sbuf2[0] == 'A' && sbuf2[1] == 'B' &&
+          sbuf2[2] == 'C' &&
           sbuf2[3] == 0x55);
     memset(sbuf2, 0x55, 32);
     CHECK(strncpy(sbuf2, "ABC", 10) == sbuf2);
@@ -390,7 +399,8 @@ static void memstr_tests(void)
     CHECK(strcmp("abc", "abc") == 0);
     CHECK(strcmp("abc", "abd") < 0 && strcmp("abd", "abc") > 0);
     CHECK(strcmp("ab", "abc") < 0 && strcmp("abc", "ab") > 0);
-    CHECK(strcmp("\x80", "\x7F") > 0 && strcmp("\x7F", "\x80") < 0);
+    CHECK(strcmp("\x80", "\x7F") > 0 &&
+          strcmp("\x7F", "\x80") < 0);
 
     CHECK(strncmp("abcdef", "abcXYZ", 0) == 0);
     CHECK(strncmp("abcdef", "abcXYZ", 3) == 0);
@@ -428,12 +438,14 @@ static void memstr_tests(void)
     CHECK(lstrcpyA(sbuf, "K32") == sbuf);
     CHECK(lstrcatA(sbuf, "_STR") == sbuf);
     CHECK(lstrcmpA(sbuf, "K32_STR") == 0);
-    CHECK(lstrcpyW(wbuf, L"W32_OK") == wbuf && wcscmp(wbuf, L"W32_OK") == 0);
+    CHECK(lstrcpyW(wbuf, L"W32_OK") == wbuf &&
+          wcscmp(wbuf, L"W32_OK") == 0);
 
     NtFill(dst, 64, 0xE7);
     CHECK(dst[0] == 0xE7 && dst[63] == 0xE7);
     NtZero(dst + 5, 37);
-    CHECK(dst[4] == 0xE7 && dst[5] == 0 && dst[41] == 0 && dst[42] == 0xE7);
+    CHECK(dst[4] == 0xE7 && dst[5] == 0 && dst[41] == 0 &&
+          dst[42] == 0xE7);
     for (i = 0; i < 48; i++)
         dst[i] = (BYTE)(i + 1);
     NtMove(dst + 3, dst + 1, 29);
@@ -453,12 +465,17 @@ static void k32_hot_tests(void)
     WCHAR wenv[64];
     unsigned i;
 
-    /* 1. Snapshot real-mode IVT (0000:0000..0000:003F) before NULL probes */
+    /*
+     * 1. Snapshot real-mode IVT (0000:0000..0000:003F) before
+     * NULL probes
+     */
     for (i = 0; i < sizeof(ivt_snap); i++)
         ivt_snap[i] = ivt[i];
 
-    CHECK(VirtualQuery((const void *)0x00400000UL, 0, sizeof(mbi)) == 0);
-    CHECK(VirtualQuery((const void *)0xF0000000UL, &mbi, sizeof(mbi)) ==
+    CHECK(VirtualQuery((const void *)0x00400000UL, 0,
+                       sizeof(mbi)) == 0);
+    CHECK(VirtualQuery((const void *)0xF0000000UL, &mbi,
+                       sizeof(mbi)) ==
           sizeof(mbi));
     CHECK(mbi.RegionSize > 0);
     CHECK(GetCurrentDirectoryA(16, 0) == 0);
@@ -489,28 +506,37 @@ static void k32_hot_tests(void)
     CHECK(InterlockedDecrement(&v) == 10 && v == 10);
     CHECK(InterlockedExchange(&v, 99) == 10 && v == 99);
     CHECK(InterlockedExchangeAdd(&v, 25) == 99 && v == 124);
-    CHECK(InterlockedCompareExchange(&v, 500, 123) == 124 && v == 124);
-    CHECK(InterlockedCompareExchange(&v, 500, 124) == 124 && v == 500);
+    CHECK(InterlockedCompareExchange(&v, 500, 123) == 124 &&
+          v == 124);
+    CHECK(InterlockedCompareExchange(&v, 500, 124) == 124 &&
+          v == 500);
 
     /* 3. Sleep(0) fast single-yield path */
     Sleep(0);
 
-    /* 4. Large >64 KB single-call WriteFile / ReadFile (100,003 bytes) */
+    /*
+     * 4. Large >64 KB single-call WriteFile / ReadFile (100,003
+     * bytes)
+     */
     bigw = (BYTE *)HeapAlloc(GetProcessHeap(), 0, 100003UL);
-    bigr = (BYTE *)HeapAlloc(GetProcessHeap(), HEAP_ZERO_MEMORY, 100003UL);
+    bigr = (BYTE *)HeapAlloc(GetProcessHeap(), HEAP_ZERO_MEMORY,
+                             100003UL);
     CHECK(bigw != 0 && bigr != 0);
     for (i = 0; i < 100003U; i++)
         bigw[i] = pat_byte(i);
 
-    h = CreateFileA("TOPT_BIG.BIN", GENERIC_WRITE, 0, 0, CREATE_ALWAYS,
+    h = CreateFileA("TOPT_BIG.BIN", GENERIC_WRITE, 0, 0,
+                    CREATE_ALWAYS,
                     FILE_ATTRIBUTE_NORMAL, 0);
     CHECK(h != INVALID_HANDLE_VALUE);
     CHECK(!WriteFile(h, 0, 16UL, &dw, 0));
     dw = 0;
-    CHECK(WriteFile(h, bigw, 100003UL, &dw, 0) && dw == 100003UL);
+    CHECK(WriteFile(h, bigw, 100003UL, &dw, 0) &&
+          dw == 100003UL);
     CHECK(CloseHandle(h));
 
-    h = CreateFileA("TOPT_BIG.BIN", GENERIC_READ, 0, 0, OPEN_EXISTING,
+    h = CreateFileA("TOPT_BIG.BIN", GENERIC_READ, 0, 0,
+                    OPEN_EXISTING,
                     FILE_ATTRIBUTE_NORMAL, 0);
     CHECK(h != INVALID_HANDLE_VALUE);
     CHECK(!ReadFile(h, 0, 16UL, &dw, 0));
@@ -522,7 +548,10 @@ static void k32_hot_tests(void)
     CHECK(HeapFree(GetProcessHeap(), 0, bigr));
     CHECK(HeapFree(GetProcessHeap(), 0, bigw));
 
-    /* 5. O(1) doubly-linked freelist & two-way prev+next coalescing */
+    /*
+     * 5. O(1) doubly-linked freelist & two-way prev+next
+     * coalescing
+     */
     hh = HeapCreate(0, 0, 0);
     CHECK(hh != 0);
     for (i = 0; i < 512; i++) {
@@ -533,7 +562,10 @@ static void k32_hot_tests(void)
             fail();
         memset(ptrs[i], (int)(i & 0xFF), (unsigned)bsz);
     }
-    /* Free even blocks first, then odd blocks to trigger 2-way coalescing */
+    /*
+     * Free even blocks first, then odd blocks to trigger 2-way
+     * coalescing
+     */
     for (i = 0; i < 512; i += 2)
         if (!HeapFree(hh, 0, ptrs[i]))
             fail();
@@ -547,25 +579,36 @@ static void k32_hot_tests(void)
         if (!HeapFree(hh, 0, ptrs[i]))
             fail();
     }
-    /* Exact full-segment coalescing: 65536 - sizeof(Seg)(16) - HDR(16) */
+    /*
+     * Exact full-segment coalescing: 65536 - sizeof(Seg)(16) -
+     * HDR(16)
+     */
     CHECK(HeapCompact(hh, 0) == 65504UL);
-    /* Coalesced segment satisfies a full 65504-byte zeroed allocation */
+    /*
+     * Coalesced segment satisfies a full 65504-byte zeroed
+     * allocation
+     */
     bigw = (BYTE *)HeapAlloc(hh, HEAP_ZERO_MEMORY, 65504UL);
-    CHECK(bigw != 0 && bigw[0] == 0 && bigw[32768] == 0 && bigw[65503] == 0);
+    CHECK(bigw != 0 && bigw[0] == 0 && bigw[32768] == 0 &&
+          bigw[65503] == 0);
     bigw[0] = 0x5A;
     bigw[65503] = 0xA5;
-    bigw = (BYTE *)HeapReAlloc(hh, HEAP_ZERO_MEMORY, bigw, 98304UL);
+    bigw = (BYTE *)HeapReAlloc(hh, HEAP_ZERO_MEMORY, bigw,
+                               98304UL);
     CHECK(bigw != 0 && bigw[0] == 0x5A && bigw[65503] == 0xA5 &&
           bigw[98303] == 0);
     CHECK(HeapFree(hh, 0, bigw));
     CHECK(HeapDestroy(hh));
 
     /* 6. Codepage-aware *W environment round-trip */
-    CHECK(SetEnvironmentVariableW(L"ZRDX_TOPT_WENV", L"WideEnv_987"));
-    CHECK(GetEnvironmentVariableW(L"ZRDX_TOPT_WENV", wenv, 64) == 11);
+    CHECK(SetEnvironmentVariableW(L"ZRDX_TOPT_WENV",
+                                  L"WideEnv_987"));
+    CHECK(GetEnvironmentVariableW(L"ZRDX_TOPT_WENV", wenv,
+                                  64) == 11);
     CHECK(wcscmp(wenv, L"WideEnv_987") == 0);
     CHECK(SetEnvironmentVariableW(L"ZRDX_TOPT_WENV", 0));
-    CHECK(GetEnvironmentVariableW(L"ZRDX_TOPT_WENV", wenv, 64) == 0);
+    CHECK(GetEnvironmentVariableW(L"ZRDX_TOPT_WENV", wenv,
+                                  64) == 0);
 }
 
 static volatile int jmp_stage;
@@ -597,7 +640,10 @@ static void crt_ucrt_tests(void)
     unsigned i;
     int rc;
 
-    /* 1. UCRTBASE.__acrt_iob_func lazy crt_stdio_init() + bounds check */
+    /*
+     * 1. UCRTBASE.__acrt_iob_func lazy crt_stdio_init() + bounds
+     * check
+     */
     CHECK(ucrt_iob(0) != 0);
     uout = ucrt_iob(1);
     CHECK(uout != 0);
@@ -606,7 +652,10 @@ static void crt_ucrt_tests(void)
     CHECK(ucrt_fwrite("UCRT_IOB_OK\r\n", 1, 13, uout) == 13);
     CHECK(ucrt_fflush(uout) == 0);
 
-    /* 2. Direct >= BUFSIZ binary fwrite/fread bypass + overflow check */
+    /*
+     * 2. Direct >= BUFSIZ binary fwrite/fread bypass + overflow
+     * check
+     */
     bigw = (BYTE *)malloc(73728U);
     bigr = (BYTE *)malloc(73728U);
     CHECK(bigw != 0 && bigr != 0);
@@ -627,17 +676,23 @@ static void crt_ucrt_tests(void)
     CHECK(fread(bigr, 0x10000U, 0x20000U, fp) == 0);
     memset(pfx, 0, sizeof(pfx));
     memset(tail, 0, sizeof(tail));
-    CHECK(fread(pfx, 1, 7, fp) == 7 && memcmp(pfx, "PREFIX!", 7) == 0);
+    CHECK(fread(pfx, 1, 7, fp) == 7 &&
+          memcmp(pfx, "PREFIX!", 7) == 0);
     CHECK(fread(bigr, 1, 73728U, fp) == 73728U);
     CHECK(memcmp(bigw, bigr, 73728U) == 0);
-    CHECK(fread(tail, 1, 5, fp) == 5 && memcmp(tail, "TAIL!", 5) == 0);
+    CHECK(fread(tail, 1, 5, fp) == 5 &&
+          memcmp(tail, "TAIL!", 5) == 0);
     CHECK(fclose(fp) == 0);
     CHECK(DeleteFileA("TOPT_FIO.BIN"));
     free(bigr);
     free(bigw);
 
-    /* 3. Base-10000 CRTFLT.C formatting (including internal 0000/0005 limbs) */
-    CHECK(sprintf(fbuf, "%.6f", 0.0) == 8 && strcmp(fbuf, "0.000000") == 0);
+    /*
+     * 3. Base-10000 CRTFLT.C formatting (including internal
+     * 0000/0005 limbs)
+     */
+    CHECK(sprintf(fbuf, "%.6f", 0.0) == 8 &&
+          strcmp(fbuf, "0.000000") == 0);
     CHECK(sprintf(fbuf, "%.1f", 100000005.0) == 11 &&
           strcmp(fbuf, "100000005.0") == 0);
     CHECK(sprintf(fbuf, "%.6f", 10000.0005) == 12 &&
@@ -668,7 +723,9 @@ static void crt_ucrt_tests(void)
     CHECK(ip == -3.0 && fr == -0.75);
     CHECK(floor(-2.3) == -3.0 && ceil(2.3) == 3.0);
 
-    /* 5. CRTJMP.ASM setjmp/longjmp FS:[0] SEH chain restoration */
+    /*
+     * 5. CRTJMP.ASM setjmp/longjmp FS:[0] SEH chain restoration
+     */
     jmp_orig_seh = fs_get0();
     jmp_stage = 0;
     rc = _setjmp(jmp_buf_mem);
@@ -684,7 +741,8 @@ static void crt_ucrt_tests(void)
     /* 6. CRTWCS.C _ltow / _itow */
     CHECK(_ltow((long)0x80000000UL, wbuf, 10) == wbuf);
     CHECK(wcscmp(wbuf, L"-2147483648") == 0);
-    CHECK(_itow(-42, wbuf, 10) == wbuf && wcscmp(wbuf, L"-42") == 0);
+    CHECK(_itow(-42, wbuf, 10) == wbuf &&
+          wcscmp(wbuf, L"-42") == 0);
 }
 
 static DWORD qpc_delta(const ULARGE_S *t0, const ULARGE_S *t1)
@@ -702,8 +760,10 @@ static void bench_tests(void)
     char msg[160];
     unsigned i;
 
-    b1 = (BYTE *)VirtualAlloc(0, 1048576UL, MEM_COMMIT, PAGE_READWRITE);
-    b2 = (BYTE *)VirtualAlloc(0, 1048576UL, MEM_COMMIT, PAGE_READWRITE);
+    b1 = (BYTE *)VirtualAlloc(0, 1048576UL, MEM_COMMIT,
+                              PAGE_READWRITE);
+    b2 = (BYTE *)VirtualAlloc(0, 1048576UL, MEM_COMMIT,
+                              PAGE_READWRITE);
     CHECK(b1 != 0 && b2 != 0);
 
     QueryPerformanceCounter(&t0);
@@ -780,31 +840,42 @@ static void fpu_state_tests(void)
     CHECK((e[1] & 0xFFFFUL) == 0x0000UL);
     CHECK((e[2] & 0xFFFFUL) == 0xFFFFUL);
 
-    /* b. Z8 guard: sprintf / _snprintf leave TW=0xFFFF, TOP=0, CW=0x027F */
-    CHECK(sprintf(buf, "%d", 12345) == 5 && strcmp(buf, "12345") == 0);
+    /*
+     * b. Z8 guard: sprintf / _snprintf leave TW=0xFFFF, TOP=0,
+     * CW=0x027F
+     */
+    CHECK(sprintf(buf, "%d", 12345) == 5 &&
+          strcmp(buf, "12345") == 0);
     check_fpu_clean(e);
-    CHECK(sprintf(buf, "%d", -12345) == 6 && strcmp(buf, "-12345") == 0);
+    CHECK(sprintf(buf, "%d", -12345) == 6 &&
+          strcmp(buf, "-12345") == 0);
     check_fpu_clean(e);
-    CHECK(sprintf(buf, "-%d", 42) == 3 && strcmp(buf, "-42") == 0);
+    CHECK(sprintf(buf, "-%d", 42) == 3 &&
+          strcmp(buf, "-42") == 0);
     check_fpu_clean(e);
-    CHECK(sprintf(buf, "%x", 0xDEAD) == 4 && strcmp(buf, "dead") == 0);
+    CHECK(sprintf(buf, "%x", 0xDEAD) == 4 &&
+          strcmp(buf, "dead") == 0);
     check_fpu_clean(e);
-    CHECK(sprintf(buf, "%ld", -123456L) == 7 && strcmp(buf, "-123456") == 0);
+    CHECK(sprintf(buf, "%ld", -123456L) == 7 &&
+          strcmp(buf, "-123456") == 0);
     check_fpu_clean(e);
     CHECK(sprintf(buf, "%u", 4000000000UL) == 10 &&
           strcmp(buf, "4000000000") == 0);
     check_fpu_clean(e);
-    CHECK(sprintf(buf, "%o", 0755U) == 3 && strcmp(buf, "755") == 0);
+    CHECK(sprintf(buf, "%o", 0755U) == 3 &&
+          strcmp(buf, "755") == 0);
     check_fpu_clean(e);
     CHECK(sprintf(buf, "%I64d", 0UL, 0x80000000UL) == 20 &&
           strcmp(buf, "-9223372036854775808") == 0);
     check_fpu_clean(e);
-    CHECK(sprintf(buf, "%s", "zrdx") == 4 && strcmp(buf, "zrdx") == 0);
+    CHECK(sprintf(buf, "%s", "zrdx") == 4 &&
+          strcmp(buf, "zrdx") == 0);
     check_fpu_clean(e);
     CHECK(sprintf(buf, "%c", 'Z') == 1 && strcmp(buf, "Z") == 0);
     check_fpu_clean(e);
     vx = 1.5;
-    CHECK(sprintf(buf, "%f", (double)vx) == 8 && strcmp(buf, "1.500000") == 0);
+    CHECK(sprintf(buf, "%f", (double)vx) == 8 &&
+          strcmp(buf, "1.500000") == 0);
     check_fpu_clean(e);
     CHECK(_snprintf(buf, sizeof(buf), "%d", -77) == 3 &&
           strcmp(buf, "-77") == 0);
@@ -818,7 +889,8 @@ static void fpu_state_tests(void)
     vr = sqrt(vx);
     fpu_stenv(e);
     CHECK(_isnan(vr));
-    CHECK((e[2] & 0xFFFFUL) == 0xFFFFUL && (e[1] & 0x3800UL) == 0 &&
+    CHECK((e[2] & 0xFFFFUL) == 0xFFFFUL &&
+          (e[1] & 0x3800UL) == 0 &&
           (e[1] & 0x0040UL) == 0);
 
     /* d. sqrt(NaN) returns NaN with no x87 stack fault */
@@ -828,18 +900,26 @@ static void fpu_state_tests(void)
     vr = sqrt(vx);
     fpu_stenv(e);
     CHECK(_isnan(vr));
-    CHECK((e[2] & 0xFFFFUL) == 0xFFFFUL && (e[1] & 0x3800UL) == 0 &&
+    CHECK((e[2] & 0xFFFFUL) == 0xFFFFUL &&
+          (e[1] & 0x3800UL) == 0 &&
           (e[1] & 0x0040UL) == 0);
 
-    /* e. tan(1e20) exercises fptan C2 reduction with clean x87 stack */
+    /*
+     * e. tan(1e20) exercises fptan C2 reduction with clean x87
+     * stack
+     */
     vx = 1e20;
     vr = tan(vx);
     fpu_stenv(e);
     CHECK(_finite(vr));
-    CHECK((e[2] & 0xFFFFUL) == 0xFFFFUL && (e[1] & 0x3800UL) == 0 &&
+    CHECK((e[2] & 0xFFFFUL) == 0xFFFFUL &&
+          (e[1] & 0x3800UL) == 0 &&
           (e[1] & 0x0040UL) == 0);
 
-    /* f. _fpreset() resets dirty x87 stack to 0x027F / 0x0000 / 0xFFFF */
+    /*
+     * f. _fpreset() resets dirty x87 stack to 0x027F / 0x0000 /
+     * 0xFFFF
+     */
     fpu_push2();
     fpu_stenv(e);
     CHECK((e[2] & 0xFFFFUL) != 0xFFFFUL);
@@ -849,7 +929,10 @@ static void fpu_state_tests(void)
           (e[1] & 0xFFFFUL) == 0x0000UL &&
           (e[2] & 0xFFFFUL) == 0xFFFFUL);
 
-    /* g. Clear pending x87 exception flags before subsequent tests */
+    /*
+     * g. Clear pending x87 exception flags before subsequent
+     * tests
+     */
     _clearfp();
 }
 
@@ -861,6 +944,6 @@ void mainCRTStartup(void)
     k32_hot_tests();
     crt_ucrt_tests();
     bench_tests();
-    say("\r\nOPT: ok\r\n");
+    dos_print("\r\nOPT: ok\r\n$");
     ExitProcess(0UL);
 }

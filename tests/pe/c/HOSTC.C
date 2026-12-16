@@ -30,7 +30,7 @@ static void fail(char step)
 {
     static char text[] = "\r\nPE C: fail X\r\n$";
 
-    text[14] = step;
+    text[13] = step;
     dos_print(text);
     dos_exit(1);
 }

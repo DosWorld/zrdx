@@ -13,3 +13,16 @@ Discovered Items / Side Backlog
   - Found in T104. Fixed by the separate NativeStack, but that
     the shared exit stack broke wmake is inferred, not proven.
     Trace which word is overwritten with the old stack.
+
+[B47] src/build.bat clean: not run on Windows after T127
+  - The delete list now goes through "call :wipe". Run
+    "build.bat clean" once on Windows.
+
+[B48] Tests: unused names reported at -w4
+  - TCRT.C: local cw. TTLSD.C: h, rsv, dir. TOPT.C: four
+    "unreachable code" warnings. Older than T126, harmless.
+
+[B49] "99 loader results" is out of date
+  - CHECK.PY gives 95 since T06/T24 were dropped (B03).
+    BUILD.MD and D09ABI.MD still say 99, and REPORT.PY
+    requires 99 (seen only with the docs/EVID archive).

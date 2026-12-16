@@ -483,7 +483,8 @@ UINT WINAPI GetTempFileNameA(const char *dir, const char *prefix,
         tmpname(t, n, prefix, num);
         if (unique != 0)
             break;
-        h = CreateFileA(t, GENERIC_WRITE, 0, NULL, 1, 0x80, NULL);
+        h = CreateFileA(t, GENERIC_WRITE, 0, NULL, 1, 0x80,
+                        NULL);
         if (h != INVALID_HANDLE_VALUE) {
             CloseHandle(h);
             break;
@@ -578,7 +579,8 @@ BOOL WINAPI GetDiskFreeSpaceExA(const char *dir, DWORD *avail,
             w32_seterr(3);
             return FALSE;
         }
-        while (n > 3 && (full[n - 1] == '\\' || full[n - 1] == '/'))
+        while (n > 3 &&
+               (full[n - 1] == '\\' || full[n - 1] == '/'))
             full[--n] = 0;
         if (n > 3) {
             attr = GetFileAttributesA(full);

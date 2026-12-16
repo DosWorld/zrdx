@@ -4,16 +4,12 @@
  *
  * Task 207: static TLS of the main program. ADDTLS.EXE adds the
  * directory below to the PE file. Prints "TLS: ok" or
- * "TLS: fail NN".
+ * "TLS: fail NNN".
  */
 #include "tw32.h"
 
-extern void dos_print(const char *text);
-#pragma aux dos_print = \
-    "mov ah, 9" \
-    "int 21h" \
-    parm [edx] \
-    modify [eax];
+#define TNAME "TLS"
+#include "tcheck.h"
 
 extern DWORD fs_get(DWORD off);
 #pragma aux fs_get = \
@@ -46,20 +42,6 @@ static struct {
     "TLSDIR01", (DWORD)raw, (DWORD)&rawend, (DWORD)&tls_index,
     (DWORD)callbacks, ZEROLEN, 0
 };
-
-static int step;
-
-static void fail(void)
-{
-    static char text[] = "\r\nTLS: fail 00\r\n$";
-
-    text[14] = (char)('0' + step / 10);
-    text[15] = (char)('0' + step % 10);
-    dos_print(text);
-    ExitProcess(1);
-}
-
-#define CHECK(c) do { step++; if (!(c)) fail(); } while (0)
 
 static void tests(void)
 {

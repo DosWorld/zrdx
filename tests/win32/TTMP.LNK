@@ -13,7 +13,8 @@ import '_FindFirstFileW@8' KERNEL32.FindFirstFileW
 import '_MoveFileExW@12' KERNEL32.MoveFileExW
 import '_GetTempPathW@8' KERNEL32.GetTempPathW
 import '_GetTempFileNameW@16' KERNEL32.GetTempFileNameW
-import '_SetEnvironmentVariableW@8' KERNEL32.SetEnvironmentVariableW
+import '_SetEnvironmentVariableW@8'
+    KERNEL32.SetEnvironmentVariableW
 import '_GetLastError@0' KERNEL32.GetLastError
 import __wmkdir MSVCRT._wmkdir
 import __wchdir MSVCRT._wchdir

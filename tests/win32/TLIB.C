@@ -3,8 +3,11 @@
  * (C) 2026, Viacheslav Komenda
  *
  * Task 191: strings, memory functions, ctype, utilities and time
- * of MSVCRT.DLL. Prints "LIB: ok" or "LIB: fail NN".
+ * of MSVCRT.DLL. Prints "LIB: ok" or "LIB: fail NNN".
  */
+#define TNAME "LIB"
+#include "tcheck.h"
+
 typedef struct Tm {
     int tm_sec, tm_min, tm_hour, tm_mday, tm_mon, tm_year,
         tm_wday,
@@ -104,38 +107,9 @@ extern __declspec(dllimport) unsigned short *_pctype;
 extern __declspec(dllimport) long _timezone;
 extern __declspec(dllimport) char *_tzname[2];
 
-extern int __stdcall WriteFile(void *, const void *,
-                               unsigned long,
-                               unsigned long *, void *);
-extern void *__stdcall GetStdHandle(unsigned long);
-
 /* what the compiler expects of a floating point run-time */
 int fltused_;
 char _8087 = 3;
-
-static void say(const char *s)
-{
-    unsigned long n = 0, w;
-
-    while (s[n])
-        n++;
-    WriteFile(GetStdHandle(0xFFFFFFF5UL), s, n, &w, 0);
-}
-
-static int step;
-
-static void fail(void)
-{
-    char t[] = "\r\nLIB: fail 000\r\n";
-
-    t[12] = (char)('0' + step / 100);
-    t[13] = (char)('0' + step / 10 % 10);
-    t[14] = (char)('0' + step % 10);
-    say(t);
-    exit(1);
-}
-
-#define CHECK(c) do { step++; if (!(c)) fail(); } while (0)
 
 static int same(const char *a, const char *b)
 {
@@ -388,6 +362,6 @@ void mainCRTStartup(void)
     ctype_tests();
     util_tests();
     time_tests();
-    say("\r\nLIB: ok\r\n");
+    dos_print("\r\nLIB: ok\r\n$");
     exit(0);
 }

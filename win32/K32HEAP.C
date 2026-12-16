@@ -28,7 +28,8 @@ typedef struct Seg {
 typedef struct Block {
     DWORD size;
     DWORD magic;
-    struct Block *prev; /* previous physical block in same Seg, or NULL */
+    /* previous physical block in the same Seg, or NULL */
+    struct Block *prev;
     Seg *seg;           /* owning Seg */
 } Block;
 
@@ -133,7 +134,10 @@ static Seg *newseg(Heap *h, DWORD need)
     return s;
 }
 
-/* coalesces free block b (not in freelist) with neighbours and inserts it */
+/*
+ * coalesces free block b (not in freelist) with neighbours
+ * and inserts it
+ */
 static void coalesce(Heap *h, Seg *s, Block *b)
 {
     Block *n, *nn, *p;

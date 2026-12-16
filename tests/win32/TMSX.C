@@ -5,8 +5,11 @@
  * MSVCRT.DLL and KERNEL32.DLL exports that MinGW programs
  * import: tmpnam, __p__iob, __p___mb_cur_max, __lc_codepage,
  * __setusermatherr, _lock, _unlock and VirtualProtect. Prints
- * "MSX: ok" or "MSX: fail NN".
+ * "MSX: ok" or "MSX: fail NNN".
  */
+#define TNAME "MSX"
+#include "tcheck.h"
+
 typedef struct FILE {
     char *_ptr;
     int _cnt;
@@ -34,37 +37,10 @@ extern void __cdecl _unlock(int);
 extern __declspec(dllimport) char _iob[];
 extern __declspec(dllimport) unsigned int __lc_codepage;
 
-extern int __stdcall WriteFile(void *, const void *,
-                               unsigned long,
-                               unsigned long *, void *);
-extern void *__stdcall GetStdHandle(unsigned long);
 extern int __stdcall VirtualProtect(void *, unsigned long,
                                     unsigned long,
                                     unsigned long *);
 extern unsigned long __stdcall GetLastError(void);
-
-static void say(const char *s)
-{
-    unsigned long n = 0, w;
-
-    while (s[n])
-        n++;
-    WriteFile(GetStdHandle(0xFFFFFFF5UL), s, n, &w, 0);
-}
-
-static int step;
-
-static void fail(void)
-{
-    char t[] = "\r\nMSX: fail 00\r\n";
-
-    t[12] = (char)('0' + step / 10);
-    t[13] = (char)('0' + step % 10);
-    say(t);
-    exit(1);
-}
-
-#define CHECK(c) do { step++; if (!(c)) fail(); } while (0)
 
 static void tmp_tests(void)
 {
@@ -104,6 +80,6 @@ void mainCRTStartup(void)
 {
     tmp_tests();
     data_tests();
-    say("\r\nMSX: ok\r\n");
+    dos_print("\r\nMSX: ok\r\n$");
     exit(0);
 }

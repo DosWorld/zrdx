@@ -375,9 +375,23 @@ Implementation notes for the auxiliary DLLs:
   `KERNEL32` text mapping; `wsprintfA/W` and `wvsprintfA/W`
   format up to 1024 characters; `MessageBoxA/W` and
   `MessageBoxExA/W` write `[caption] text` to `STD_OUTPUT_HANDLE`
-  and return the default button ID;
-  `GetKeyState`/`GetAsyncKeyState` return `0`; `GetSystemMetrics`
-  returns `640` (`SM_CXSCREEN`) and `400` (`SM_CYSCREEN`).
+  and return the default button ID; `GetSystemMetrics` returns
+  `640` (`SM_CXSCREEN`) and `400` (`SM_CYSCREEN`).
+- **Key state** (`win32/U32MISC.C`): `GetKeyState` and
+  `GetAsyncKeyState` read the keyboard flags of the BIOS Data
+  Area (`0040:0017`, `0018`, `0096`). The high bit (`0x8000`,
+  a negative result) means that the key is down; bit 0 of
+  `GetKeyState` means that a lock key is on.
+  - *Keys*: `VK_SHIFT`, `VK_CONTROL`, `VK_MENU`, their left and
+    right forms (`VK_LSHIFT` ... `VK_RMENU`), `VK_CAPITAL`,
+    `VK_NUMLOCK`, `VK_SCROLL`. All others (letters, digits,
+    arrows, mouse buttons) give `0`.
+  - *Time*: the state is that of the moment of the call, not of
+    the moment when the key waiting in the buffer was pressed.
+    On Windows `GetKeyState` follows the messages of the
+    thread.
+  - *Bit 0 of `GetAsyncKeyState`* ("pressed since the last
+    call") is always `0`: the BIOS does not keep it.
 
 ## 10. Environment and Child Commands (`system`, `_wsystem`)
 

@@ -106,14 +106,50 @@ int WINAPI MessageBoxExW(HANDLE wnd, const WORD *text,
     return MessageBoxW(wnd, text, caption, type);
 }
 
+/*
+ * Keys of the BIOS data area: the byte with "down" (0x417,
+ * 0x418 or 0x496), its mask, and the "on" mask in 0x417.
+ */
+typedef struct {
+    WORD key, addr;
+    BYTE down, on;
+} KeyRow;
+
+static const KeyRow key_rows[12] = {
+    {0x10, 0x417, 0x03, 0x00}, {0x11, 0x417, 0x04, 0x00},
+    {0x12, 0x417, 0x08, 0x00}, {0x14, 0x418, 0x40, 0x40},
+    {0x90, 0x418, 0x20, 0x20}, {0x91, 0x418, 0x10, 0x10},
+    {0xA0, 0x417, 0x02, 0x00}, {0xA1, 0x417, 0x01, 0x00},
+    {0xA2, 0x418, 0x01, 0x00}, {0xA3, 0x496, 0x04, 0x00},
+    {0xA4, 0x418, 0x02, 0x00}, {0xA5, 0x496, 0x08, 0x00}
+};
+
+/* 0x8000 if down; bit 0 if on, for GetKeyState only */
+static short key_state(int key, int lock)
+{
+    const KeyRow *r;
+    int i, s = 0;
+
+    for (i = 0; i < 12; i++) {
+        r = &key_rows[i];
+        if (r->key != key)
+            continue;
+        if (*(volatile BYTE *)(DWORD)r->addr & r->down)
+            s = 0x8000;
+        if (lock && (*(volatile BYTE *)0x417 & r->on))
+            s |= 1;
+    }
+    return (short)s;
+}
+
 short WINAPI GetKeyState(int key)
 {
-    return 0;
+    return key_state(key, 1);
 }
 
 short WINAPI GetAsyncKeyState(int key)
 {
-    return 0;
+    return key_state(key, 0);
 }
 
 /* the 80x25 text screen as 640x400 pixels, the rest is 0 */

@@ -4,33 +4,16 @@
  *
  * Task 188: one check per exported function of the console, text
  * and character groups (KERNEL32.DLL and USER32.DLL). Prints
- * "TXT: ok" or "TXT: fail NN". The standard output is redirected
- * by the test script, so the console calls use CONOUT$.
+ * "TXT: ok" or "TXT: fail NNN". The standard output is
+ * redirected by the test script, so the console calls use
+ * CONOUT$.
  */
 #include "tw32.h"
 
 typedef unsigned short W16;
 
-extern void dos_print(const char *text);
-#pragma aux dos_print = \
-    "mov ah, 9" \
-    "int 21h" \
-    parm [edx] \
-    modify [eax];
-
-static int step;
-
-static void fail(void)
-{
-    static char text[] = "\r\nTXT: fail 00\r\n$";
-
-    text[13] = (char)('0' + step / 10);
-    text[14] = (char)('0' + step % 10);
-    dos_print(text);
-    ExitProcess(1);
-}
-
-#define CHECK(c) do { step++; if (!(c)) fail(); } while (0)
+#define TNAME "TXT"
+#include "tcheck.h"
 
 static void console_tests(void)
 {

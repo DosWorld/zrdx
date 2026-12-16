@@ -4,30 +4,13 @@
  *
  * Task 187: one check per exported function of the file,
  * directory and search group (long file names included). Prints
- * "FS: ok" or "FS: fail NN". Needs a writable current directory.
+ * "FS: ok" or "FS: fail NNN". Needs a writable current
+ * directory.
  */
 #include "tw32.h"
 
-extern void dos_print(const char *text);
-#pragma aux dos_print = \
-    "mov ah, 9" \
-    "int 21h" \
-    parm [edx] \
-    modify [eax];
-
-static int step;
-
-static void fail(void)
-{
-    static char text[] = "\r\nFS: fail 00\r\n$";
-
-    text[12] = (char)('0' + step / 10);
-    text[13] = (char)('0' + step % 10);
-    dos_print(text);
-    ExitProcess(1);
-}
-
-#define CHECK(c) do { step++; if (!(c)) fail(); } while (0)
+#define TNAME "FS"
+#include "tcheck.h"
 
 static int endswith(const char *s, const char *tail)
 {

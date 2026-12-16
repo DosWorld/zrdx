@@ -3,18 +3,14 @@
  * (C) 2026, Viacheslav Komenda
  *
  * Task 214: SHELL32.DLL (imports through TSHL.LNK). Prints
- * "SHL: ok" or "SHL: fail NN".
+ * "SHL: ok" or "SHL: fail NNN".
  */
 #include "tw32.h"
 
 typedef unsigned short WCH;
 
-extern void dos_print(const char *text);
-#pragma aux dos_print = \
-    "mov ah, 9" \
-    "int 21h" \
-    parm [edx] \
-    modify [eax];
+#define TNAME "SHL"
+#include "tcheck.h"
 
 extern WCH **W ShArgv(const WCH *, int *);
 extern long W ShFolderA(HANDLE, int, HANDLE, DWORD, char *);
@@ -26,20 +22,6 @@ extern HANDLE W ShExecW(HANDLE, const WCH *, const WCH *,
                         const WCH *, const WCH *, int);
 extern DWORD W GetCurrentDirectoryA(DWORD, char *);
 extern HANDLE W LocalFree(HANDLE);
-
-static int step;
-
-static void fail(void)
-{
-    static char text[] = "\r\nSHL: fail 00\r\n$";
-
-    text[14] = (char)('0' + step / 10);
-    text[15] = (char)('0' + step % 10);
-    dos_print(text);
-    ExitProcess(1);
-}
-
-#define CHECK(c) do { step++; if (!(c)) fail(); } while (0)
 
 static int same(const WCH *a, const char *b)
 {

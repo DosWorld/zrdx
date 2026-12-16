@@ -3,30 +3,20 @@
  * (C) 2026, Viacheslav Komenda
  *
  * Task 206: RtlUnwind over hand made frames, alone and from a
- * handler of the first pass. Prints "UNW: ok" or "UNW: fail NN".
+ * handler of the first pass. Prints "UNW: ok" or
+ * "UNW: fail NNN".
  */
 #include "tw32.h"
+#define TNAME "UNW"
+#include "tcheck.h"
 #include "tseh.h"
 
 extern void W RtlUnwind(void *, void *, void *, DWORD);
 
-static int step;
 static int calls;
 static void *seen[8];
 static DWORD flags[8], code[8], chain[8];
 static Frame fr[3];
-
-static void fail(void)
-{
-    static char text[] = "\r\nUNW: fail 00\r\n$";
-
-    text[14] = (char)('0' + step / 10);
-    text[15] = (char)('0' + step % 10);
-    dos_print(text);
-    ExitProcess(1);
-}
-
-#define CHECK(c) do { step++; if (!(c)) fail(); } while (0)
 
 /* logs the call, lets the search go on */
 EH(h_log)

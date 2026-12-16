@@ -3,9 +3,12 @@
  * (C) 2026, Viacheslav Komenda
  *
  * Task 196: the FILE layer of MSVCRT.DLL. Prints "FILE: ok" or
- * "FILE: fail NN"; the stdout lines "puts-line" and "P" come
+ * "FILE: fail NNN"; the stdout lines "puts-line" and "P" come
  * from the stream functions themselves.
  */
+#define TNAME "FILE"
+#include "tcheck.h"
+
 typedef struct FILE {
     char *_ptr;
     int _cnt;
@@ -54,36 +57,8 @@ extern int __cdecl _open(const char *, int, int);
 extern int __cdecl _close(int);
 extern __declspec(dllimport) char _iob[];
 
-extern int __stdcall WriteFile(void *, const void *,
-                               unsigned long,
-                               unsigned long *, void *);
-extern void *__stdcall GetStdHandle(unsigned long);
-
 #define EOF (-1)
 #define STDOUT ((FILE *)(_iob + 32))
-
-static void say(const char *s)
-{
-    unsigned long n = 0, w;
-
-    while (s[n])
-        n++;
-    WriteFile(GetStdHandle(0xFFFFFFF5UL), s, n, &w, 0);
-}
-
-static int step;
-
-static void fail(void)
-{
-    char t[] = "\r\nFILE: fail 00\r\n";
-
-    t[14] = (char)('0' + step / 10);
-    t[15] = (char)('0' + step % 10);
-    say(t);
-    exit(1);
-}
-
-#define CHECK(c) do { step++; if (!(c)) fail(); } while (0)
 
 static int same(const char *a, const char *b)
 {
@@ -228,6 +203,6 @@ void mainCRTStartup(void)
     CHECK(_fileno(STDOUT) == 1);
     CHECK(puts("puts-line") >= 0 && putchar('P') == 'P');
     CHECK(putchar('\n') == '\n' && fflush(STDOUT) == 0);
-    say("\r\nFILE: ok\r\n");
+    dos_print("\r\nFILE: ok\r\n$");
     exit(0);
 }

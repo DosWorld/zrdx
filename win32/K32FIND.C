@@ -230,7 +230,10 @@ BOOL WINAPI SetFileTime(HANDLE h, const FileTime *created,
     return !r.cf;
 }
 
-/* static fallback DTA so TaskDTA never dangles after FindClose */
+/*
+ * static fallback DTA so TaskDTA never dangles after
+ * FindClose
+ */
 static BYTE safe_dta[64];
 
 static void set_dta(BYTE *dta)

@@ -63,7 +63,8 @@ static __inline__ unsigned long zrdx_pinfo(char *buf,
     unsigned long r;
 
     __asm__ __volatile__("mov $6, %%eax\n\tlcall *(%%esi)\n\t"
-                         "mov %%ebx, (%%edi)\n\tsbb %%ecx, %%ecx\n\t"
+                         "mov %%ebx, (%%edi)\n\t"
+                         "sbb %%ecx, %%ecx\n\t"
                          "not %%ecx\n\tand %%ecx, %%eax"
                          : "=&a"(r), "+D"(rec)
                          : "d"(buf), "S"(vp)

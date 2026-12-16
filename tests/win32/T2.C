@@ -25,13 +25,7 @@ extern int __stdcall WriteFile(void *, const void *,
                                unsigned long *, void *);
 extern void __stdcall ExitProcess(unsigned);
 
-extern void dos_print(const char *text);
-#pragma aux dos_print = \
-    "mov ah, 9" \
-    "int 21h" \
-    parm [edx] \
-    modify [eax];
-
+#include "dosprint.h"
 void mainCRTStartup(void)
 {
     char buf[200];

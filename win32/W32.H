@@ -85,13 +85,17 @@ typedef struct RmRegs {
 typedef char chk_rmregs[
     (sizeof(RmRegs) >= 50 && sizeof(RmRegs) <= 52) ? 1 : -1];
 
-/* simulate INT 21h in real mode with ES:EDI = rm, -1 on failure */
+/*
+ * simulate INT 21h in real mode with ES:EDI = rm, -1 on
+ * failure
+ */
 static __inline__ int dpmi_rm21(RmRegs *rm)
 {
     int rc;
 
     __asm__ __volatile__("push %%es\n\tpush %%ds\n\tpop %%es\n\t"
-                         "mov $0x300, %%eax\n\tmov $0x21, %%ebx\n\t"
+                         "mov $0x300, %%eax\n\t"
+                         "mov $0x21, %%ebx\n\t"
                          "xor %%ecx, %%ecx\n\tint $0x31\n\t"
                          "pop %%es\n\tsbb %%eax, %%eax"
                          : "=&a"(rc), "+D"(rm)

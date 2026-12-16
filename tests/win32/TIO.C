@@ -3,8 +3,11 @@
  * (C) 2026, Viacheslav Komenda
  *
  * Task 195: errno, the memory functions and the low-level I/O of
- * MSVCRT.DLL. Prints "IO: ok" or "IO: fail NN".
+ * MSVCRT.DLL. Prints "IO: ok" or "IO: fail NNN".
  */
+#define TNAME "IO"
+#include "tcheck.h"
+
 extern int *__cdecl _errno(void);
 extern void *__cdecl malloc(unsigned);
 extern void *__cdecl calloc(unsigned, unsigned);
@@ -31,33 +34,6 @@ extern char *__cdecl _getcwd(char *, int);
 extern int __cdecl _commit(int);
 extern void __cdecl exit(int);
 
-extern int __stdcall WriteFile(void *, const void *,
-                               unsigned long,
-                               unsigned long *, void *);
-extern void *__stdcall GetStdHandle(unsigned long);
-
-static void say(const char *s)
-{
-    unsigned long n = 0, w;
-
-    while (s[n])
-        n++;
-    WriteFile(GetStdHandle(0xFFFFFFF5UL), s, n, &w, 0);
-}
-
-static int step;
-
-static void fail(void)
-{
-    char t[] = "\r\nIO: fail 00\r\n";
-
-    t[12] = (char)('0' + step / 10);
-    t[13] = (char)('0' + step % 10);
-    say(t);
-    exit(1);
-}
-
-#define CHECK(c) do { step++; if (!(c)) fail(); } while (0)
 #define O_RDONLY 0
 #define O_WRONLY 1
 #define O_RDWR 2
@@ -160,6 +136,6 @@ void mainCRTStartup(void)
     mem_tests();
     file_tests();
     dir_tests();
-    say("\r\nIO: ok\r\n");
+    dos_print("\r\nIO: ok\r\n$");
     exit(0);
 }

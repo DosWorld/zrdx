@@ -158,6 +158,8 @@ def test_wfs(tmp):
     shutil.copy2(HERE / "TWFS.LNK", tmp / "TWFS.LNK")
     shutil.copy2(HERE / "TOPT.C", tmp / "TOPT.C")
     shutil.copy2(HERE / "TOPT.LNK", tmp / "TOPT.LNK")
+    for h in ("TCHECK.H", "DOSPRINT.H"):
+        shutil.copy2(HERE / h, tmp / h)
 
     build_bat = [
         "@echo off",

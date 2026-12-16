@@ -37,7 +37,7 @@ but small, free and hackable. No `DOS4GW.EXE` next to your program. 🎉
 It is also a **standalone DPMI 0.9 host** (`zrdxdpmi.exe`) for 16-bit and 32-bit clients.
 The same host runs **console Win32 programs** (PE32 with imports and DLLs): ZRDX ships
 clean-room `KERNEL32.DLL`, `MSVCRT.DLL`, `UCRTBASE.DLL` and friends, so a program built
-with Open Watcom (`-bt=nt`) runs in plain DOS.
+with Open Watcom (`-bt=nt`) or 32-bit MinGW-w64 runs in plain DOS.
 
 | | |
 |---|---|
@@ -51,7 +51,7 @@ with Open Watcom (`-bt=nt`) runs in plain DOS.
 | 📋 **Clipboard** | **Windows clipboard API** (int 2Fh, AX=17xxh), text and bitmaps translated both ways |
 | 📏 **Size** | every packed stub is **14 336 bytes**; `stub-pmx.exe` (PE with imports or DLLs) is **19 456 bytes** |
 | 🪟 **Win32** | console layer: `KERNEL32`, `KERNELBASE`, `USER32`, `NTDLL`, `ADVAPI32`, `SHELL32`, `MSVCRT`, `UCRTBASE` (also the `api-ms-win-crt-*` names). See [`docs/WIN32.MD`](docs/WIN32.MD) |
-| 🛠️ **Tools** | built with **NASM + Open Watcom + UPX** — no proprietary compilers |
+| 🛠️ **Tools** | built with **NASM + Open Watcom + MinGW-w64 + UPX** — no proprietary compilers |
 
 > 💡 The list of all translated DOS functions is in [`src/extender.asm`](src/extender.asm).
 
@@ -102,6 +102,8 @@ zrdxdpmi myclient.com      :: the host owns discovery (1687h) for this command o
 ```
 
 The first client fixes the bitness of the VM — do not mix 16-bit and 32-bit clients in one run.
+If a DPMI host is already resident (HDPMI32, for example), `zrdxdpmi` runs a PE program as a client
+of that host; any other program stops with a message.
 
 ---
 
@@ -168,9 +170,9 @@ The shipped Win32 DLLs are written from public API documentation only (clean roo
 |---|---|---|
 | `KERNEL32.DLL` | 172 | files, wide-character (`*W`) LFN file/directory APIs, console, memory and heap, environment, code pages, TEB/PEB behind `FS`, full SEH + `SetUnhandledExceptionFilter` + `RtlUnwind`, static and dynamic TLS, `LoadLibrary`, quoted executable path in `GetCommandLineA` / `GetCommandLineW`, monotonic 1,193,182 Hz 8254 PIT Read-Back `QueryPerformanceCounter` with 1-ms `GetTickCount` / `Sleep` |
 | `KERNELBA.DLL` | 172 | forwarders to `KERNEL32` (`KERNELBASE.DLL` under DOS 8.3) |
-| `MSVCRT.DLL` | 372 | C runtime: stdio, strings, ctype, stdlib, time, math with x87 state, wide characters and `*w*` filesystem APIs, `setjmp`, `signal`, `%COMSPEC% /C` `system` / `_wsystem` |
+| `MSVCRT.DLL` | 372 | C runtime: stdio, strings, ctype, stdlib, time, math with x87 state, wide characters and `*w*` filesystem APIs, `setjmp`, `signal`, console keys `_getch` / `_getche` / `_kbhit`, temporary files, `%COMSPEC% /C` `system` / `_wsystem` |
 | `UCRTBASE.DLL` | 397 | Universal CRT runtime plus `api-ms-win-crt-*.dll` loader redirection |
-| `USER32.DLL` | 37 | console subset: `wsprintf` / `wvsprintf`, `MessageBox` (text), keys, system metrics, OEM/ANSI conversion |
+| `USER32.DLL` | 37 | console subset: `wsprintf` / `wvsprintf`, `MessageBox` (text), `GetKeyState` / `GetAsyncKeyState` for Shift, Ctrl, Alt and the lock keys (other keys give 0), system metrics, OEM/ANSI conversion |
 | `NTDLL.DLL` | 11 | `RtlUnwind` and runtime helpers |
 | `ADVAPI32.DLL` | 10 | registry stubs without keys and user/system helpers |
 | `SHELL32.DLL` | 6 | `CommandLineToArgvW` and shell helpers |
@@ -246,7 +248,7 @@ The built-in host was checked against the DPMI 0.9 specification (in [`docs/`](d
 
 **49 of 49** functions are in the dispatch table, for 16-bit and 32-bit clients. Current
 qualification: **55 native cases** and **17 bound API cases** on each of RAW, XMS and VCPI,
-99 loader results and 11 tooling tests. Details, limits and evidence: [`docs/D09ABI.MD`](docs/D09ABI.MD)
+95 loader results and 11 tooling tests. Details, limits and evidence: [`docs/D09ABI.MD`](docs/D09ABI.MD)
 and [`docs/BUILD.MD`](docs/BUILD.MD).
 
 > Honest note: memory is **not swapped to disk** in release builds.
@@ -346,9 +348,9 @@ Only **free tools**. No Borland C, no TASM, no TLINK, no MS link.
 
 | Tool | Version | Used for |
 |---|---|---|
-| [**NASM**](https://nasm.us/) | 3.01 on the host, 0.98.39 in DOS | the whole stub |
-| [**Open Watcom**](https://github.com/open-watcom/open-watcom-v2) | `wmake`, `wlink` | linking the stubs (DOS side) |
-| [**MinGW-w64**](https://www.mingw-w64.org/) | `i686-w64-mingw32-gcc` (tested with 15.2) | the dual C tools `zbind`, `zconf`, `aligner` (required) |
+| [**NASM**](https://nasm.us/) | 3.01 on the host, 0.98.39 in DOS | the stubs, the DPMI host, assembly parts of the Win32 DLLs |
+| [**Open Watcom**](https://github.com/open-watcom/open-watcom-v2) | `wmake`, `wlink` | linking the stubs (DOS side), building the test programs |
+| [**MinGW-w64**](https://www.mingw-w64.org/) | `i686-w64-mingw32-gcc` (tested with 15.2) | the dual C tools `zbind`, `zconf`, `aligner` and the Win32 DLLs (required) |
 | [**UPX**](https://upx.github.io/) | 5.x (tested with 5.1.0 and 5.3.1) | packing the stubs and the tools |
 
 The C tools are built first by `python src\MKTOOLS.PY` (MinGW, flags of [`docs/DL.MD`](docs/DL.MD)); they import only `KERNEL32` and `MSVCRT`. On Windows, running `build.bat` in `src\` invokes `src\mkwin.py`, which assembles OMF objects with host NASM, builds the tools with MKTOOLS.PY, runs Open Watcom `wmake unpacked` inside a hidden DOSBox-X session using a private config copy, packs and aligns the stubs on the host (`14 336` bytes for `stub-le` / `stub-pe` / `stub-rdf`, `19 456` bytes for `stub-pmx`), packs the tools with UPX and binds them with `stub-pmx` (`zbind.exe`, `zconf.exe`, `aligner.exe`), and installs the binaries into `bin\`. On other hosts the same steps run inside DOSBox-X (`wmake all`, `wmake install`, see [`docs/BUILD.MD`](docs/BUILD.MD)). The 8 Win32 DLLs are built on the host (MinGW-w64 and NASM) by `python win32\BUILD.PY`; `src\mkwin.py` builds them into `bin\` first.
@@ -369,7 +371,8 @@ python3 tests/CHECK.PY --work /tmp/ZRDXWORK
 ```
 
 The whole release matrix (CHECK.PY, the native host, RAW / XMS / VCPI on QEMU, native and
-bound) is one more command, `tests/dpmi/MATRIX.PY`; see [`docs/BUILD.MD`](docs/BUILD.MD).
+bound) is one more command, `tests/dpmi/MATRIX.PY`. The list of all
+commands to run before a release is "Full test set" in [`docs/BUILD.MD`](docs/BUILD.MD).
 
 The runner needs `ZRDX_DOSCONF` (a dosbox-x config), `ZRDX_DRIVE_C` (DOS tools) and
 `ZRDX_DRIVE_D` (Open Watcom); the scratch root `ZRDX_SCRATCH` defaults to `/tmp`.
@@ -386,9 +389,11 @@ All variables, the native host, QEMU qualification, installation and reports:
 | `tests/pe/`, `tests/mz/`, `tests/bind/` | generated PE (with DLLs, TLS, forwarders), MZ-aligner and binder inputs, valid and damaged |
 | `tests/win32/` | the Win32 layer: console programs built by Open Watcom for KERNEL32, USER32, MSVCRT, UCRTBASE and the others |
 | `tests/win32/TESTWFS.PY` | Wide-path (`*W`) filesystem/CRT APIs, LFN `GetModuleFileNameA`, `FileTimeToDosDateTime`, `GetDiskFreeSpaceExA`, `_wgetenv`, `system`/`_wsystem`, and PIT `QueryPerformanceCounter`/`GetTickCount` resolution and monotonicity |
+| `tests/win32/TESTTMP.PY` | temporary files, `zrdxdpmi` under `wmake` and under a resident HDPMI32, faulting clients, the EXEC stack guard |
+| `tests/pe/LACK.PY` | PE programs on hosts that lack a DPMI function (QEMU; `CHECK.PY --qemu PATH` runs it) |
 | `tests/dl/TESTDL.PY` | `.DL` -> `.DLL` lookup priority, split `MZ`+`PE32` dual Win32/DOS executables, UPX `--strip-relocs=0`, `stub-pmx` CPU exception SEH + `.DL` detach, `GetCommandLine` path quoting, and `MODULE.DLL!symbol` import diagnostics |
-| `tests/setup/ZRDXCONF.PY` | `zconf` and `zconf` trailer creation, option round-trips, and error handling |
-| `tests/build/MKCHECK.PY`, `DOCCHECK.PY` | Makefile `%include` dependency audit and documentation/link/export hygiene checks |
+| `tests/setup/ZRDXCONF.PY` | `zconf` settings trailer creation, option round-trips, and error handling |
+| `tests/build/MKCHECK.PY`, `DOCCHECK.PY` | Makefile `%include` dependency audit; documentation links, export counts and the 65-column line limit |
 | `tests/swap/` | the SWAP build, RAW and XMS on QEMU (`SWAPRUN.PY`) |
 | `tests/clip/` | clipboard mock |
 | `tests/mem/` | `malloc` size comparison with DOS/4GW and CauseWay |
@@ -416,7 +421,8 @@ runs the whole regression on the SWAP build (RAW and XMS on QEMU).
 bin/        prebuilt: zbind.exe, zconf.exe,
             stub-le.exe, stub-pe.exe, stub-pmx.exe, stub-rdf.exe,
             zrdxdpmi.exe (standalone DPMI host with the PE loader)
-            and the Win32 DLLs
+            and the Win32 DLLs (*.DL)
+assets/     FD14.IMG (FreeDOS floppy for QEMU), RLINK.EXE
 src/        the sources (NASM and C), makefile, and build.bat
   zrdx.asm      main file, includes everything (builds stub-le.exe)
   zrdxpe.asm    PE stub root     zrdxrdf.asm  RDOFF2 stub root
@@ -436,7 +442,9 @@ src/        the sources (NASM and C), makefile, and build.bat
   aligner/      stub aligner
   zcfg.c, zcfg.h  shared 14-byte "ZRDX" trailer and file I/O module
   zconf.c       the settings utility (zconf.exe)
-  build.bat     Windows build wrapper for wmake
+  swapmm.asm    experimental paging to a file (SWAP builds)
+  MKTOOLS.PY    MinGW build of zbind, zconf and aligner
+  build.bat     Windows build (runs mkwin.py)
 win32/      the Win32 DLLs (C and NASM, built with BUILD.PY) and their
             export lists (.DEF)
 sdk/        ZRDXAPI.H / ZRDXAPI.INC: the ZRDX service for PE programs
@@ -468,7 +476,8 @@ loaders. Current release **0.54OSE** and subsequent updates cover DPMI 0.9 harde
 `zconf` (one dual Win32 + DOS build, 386+), `14 336`-byte packed stubs, the `19 456`-byte `stub-pmx.exe`, single-hop
 split `MZ`+`PE32` dual Win32/DOS binding, `.DL` -> `.DLL` library lookup, the 8 clean-room
 Win32 DLLs (`KERNEL32`, `KERNELBA`, `USER32`, `NTDLL`, `ADVAPI32`, `SHELL32`, `MSVCRT`,
-`UCRTBASE`), TEB/SEH/TLS, and PIT-backed high-resolution timers. See
+`UCRTBASE`, built with MinGW-w64), TEB/SEH/TLS, PIT-backed high-resolution timers, DOS detection with
+`GetModuleHandleA("DPMI?")`, and the state of the Shift, Ctrl, Alt and lock keys. See
 [`history.txt`](history.txt), the task log in [`docs/HISTORY.TXT`](docs/HISTORY.TXT), and the
 plans in [`docs/BACKLOG.TXT`](docs/BACKLOG.TXT).
 
@@ -478,13 +487,14 @@ plans in [`docs/BACKLOG.TXT`](docs/BACKLOG.TXT).
 
 - **Memory is not swapped to disk** in release builds. Swap-file paging exists only as an experimental build (`%assign SWAP 1`, tested on QEMU RAW/XMS, not on VCPI); see [`docs/BUILD.MD`](docs/BUILD.MD). DPMI 0600h/0601h count page locks there and are no-ops otherwise.
 - **DPMI:** 0.9 only; DPMI 1.0 is not implemented and not planned. The only vendor extension is `ZRDX` (0A00h on `stub-pmx.exe`); everywhere else 0A00h answers `CF=1`.
-- **PE / Win32:** console programs only, PE32 i386, no delay imports, no threads, no GUI (`MessageBox` writes text). Only the functions listed in [`docs/WIN32.MD`](docs/WIN32.MD) exist; a missing DLL or import stops the load with a message (`"can't open PE DLL"`, `"unresolved PE import: MODULE.DLL!symbol"` or `"MODULE.DLL!#ordinal"`).
+- **PE / Win32:** console programs only, PE32 i386, no delay imports, no threads, no GUI (`MessageBox` writes text), no SSE (build MinGW programs with `-march=i586`). Only the functions listed in [`docs/WIN32.MD`](docs/WIN32.MD) exist; a missing DLL or import stops the load with a message (`"can't open PE DLL"`, `"unresolved PE import: MODULE.DLL!symbol"` or `"MODULE.DLL!#ordinal"`).
 - **How it was verified:** the release matrix (55 native and 17 bound cases on each of RAW, XMS and VCPI,
-  99 loader results, the Win32 suites) passed on the reference machine on 2026-11-16 with DOSBox-X 2024.03.01
+  95 loader results, the Win32 suites) passed on the reference machine on 2026-12-16 with DOSBox-X 2024.03.01
   and QEMU 11.1.1 (`tests/dpmi/MATRIX.PY`). CPU-fault checks and the VCPI debug-watch checks need QEMU with a
-  FreeDOS image, which is not shipped. DOSBox-X alone cannot run them.
+  FreeDOS boot floppy, shipped as `assets/FD14.IMG`. DOSBox-X alone cannot run them, and its VCPI
+  mode faults on Win32 programs, so VCPI is tested on QEMU only. Real hardware was not tested.
 - **Test setup is local:** the runners take DOSBox-X, the DOS tool tree, Open Watcom and the disk image from
-  environment variables (see above); none of them is shipped.
+  environment variables (see above); only the disk image is shipped.
 - **Specifications in `docs/`** (`DPMI09.HTM`, `DPMI10.TXT`, `DPMI10.md`, `VCPI.TXT`) are third-party documents kept for
   reference. Their copyright stays with the original owners; the CC0 license applies to the ZRDX sources only.
 

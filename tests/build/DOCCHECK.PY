@@ -1,6 +1,6 @@
 """Check documentation links, stale references, client
-neutrality, release tags,
-installed stub sizes, and Win32 .DEF export counts.
+neutrality, release tags, installed stub sizes, Win32 .DEF
+export counts, and the 65 column limit of all text files.
 """
 from pathlib import Path
 import re
@@ -54,6 +54,11 @@ RELEASE_FILES = (
     "src/aligner/aligner.c",
     "src/binder/zbind.c",
 )
+
+WIDTH = 65
+# Exempt from the width check (upper case, root relative).
+WIDE_ROOT = {"README.MD", "CLAUDE.MD", "LICENSE", "HISTORY.TXT",
+             "DOCS/HISTORY.TXT", "DOCS/VCPI.TXT"}
 
 STUB_SIZES = (
     ("stub-le.exe", 14336),
@@ -305,6 +310,24 @@ def check_ascii_docs(docs_md, bad):
                 )
 
 
+def check_width(bad):
+    for path in sorted(ROOT.rglob("*")):
+        rel = relpath(path) if path.is_file() else ""
+        up = rel.upper()
+        if (not rel or up.startswith("BIN/") or up in WIDE_ROOT
+                or up.startswith("DOCS/DPMI")
+                or up.endswith(".TSV")):
+            continue
+        raw = path.read_bytes()
+        if b"\0" in raw:
+            continue
+        text = raw.decode("utf-8", errors="replace")
+        for lineno, line in enumerate(text.split("\n"), 1):
+            if len(line.rstrip("\r")) > WIDTH:
+                bad.append("%s:%d: line over %d columns"
+                           % (rel, lineno, WIDTH))
+
+
 def check_stubs_and_exports(bad):
     if BIN.is_dir():
         for name, want_size in STUB_SIZES:
@@ -364,6 +387,7 @@ def main():
     check_client_neutrality(md_files, bad)
     check_release_hygiene(docs_md, bad)
     check_ascii_docs(docs_md, bad)
+    check_width(bad)
     check_stubs_and_exports(bad)
     for line in bad:
         print(line)

@@ -34,7 +34,8 @@ _w32_copy:
         jb .tail
         mov edx, edi
         neg edx
-        and edx, 3                      ; leading bytes to align EDI to 4
+        ; leading bytes to align EDI to 4
+        and edx, 3
         jz .aligned
         sub ecx, edx
         xchg ecx, edx
@@ -62,7 +63,8 @@ _memmove:
         cmp eax, edx
         je .ret_dst
         jb _memcpy
-        sub eax, edx                    ; unsigned dst - src (> 0)
+        ; unsigned dst - src (> 0)
+        sub eax, edx
         cmp eax, ecx
         jae _memcpy
         push edi
@@ -76,7 +78,8 @@ _memmove:
         cmp ecx, 8
         jb .b_tail
         lea edx, [edi + 1]
-        and edx, 3                      ; trailing bytes to align (EDI + 1) to 4
+        ; trailing bytes to align (EDI + 1) to 4
+        and edx, 3
         jz .b_aligned
         sub ecx, edx
         xchg ecx, edx
@@ -245,7 +248,8 @@ _strncpy:
         jz .done
         mov ebx, ecx                    ; n
         xor eax, eax
-        repne scasb                     ; ecx = pad_len, ebx - ecx = copy_len
+        ; ecx = pad_len, ebx - ecx = copy_len
+        repne scasb
         mov edx, ecx                    ; pad_len
         sub ebx, ecx                    ; copy_len
         mov edi, [esp + 16]             ; dst

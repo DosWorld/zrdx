@@ -229,7 +229,9 @@ R:\BIN\ZRDXDPMI.EXE TKBS.EXE > ..\TKBN.LOG
 R:\BIN\ZRDXDPMI.EXE TNLF.EXE > ..\TNLF.LOG
 if errorlevel 1 echo TNLF FAILED >> ..\RESULT.LOG
 if not errorlevel 1 echo TNLF OK >> ..\RESULT.LOG
-if exist ASMX.EXE R:\BIN\ZRDXDPMI.EXE ASMX.EXE TNLF.ASM -f rdf > ..\ASMN.LOG
+if not exist ASMX.EXE goto noasmx
+R:\BIN\ZRDXDPMI.EXE ASMX.EXE TNLF.ASM -f rdf > ..\ASMN.LOG
+:noasmx
 if exist TNLF.RDF echo ASMN OK >> ..\RESULT.LOG
 del KERNELBA.DL
 R:\BIN\ZRDXDPMI.EXE TKBS.EXE > ..\TKBM.LOG

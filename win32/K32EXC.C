@@ -53,7 +53,8 @@ static __inline__ DWORD get_cs(void)
 {
     DWORD cs;
 
-    __asm__ __volatile__("xor %0, %0\n\tmov %%cs, %w0" : "=r"(cs));
+    __asm__ __volatile__("xor %0, %0\n\t"
+                         "mov %%cs, %w0" : "=r"(cs));
     return cs;
 }
 

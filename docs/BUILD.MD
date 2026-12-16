@@ -457,7 +457,8 @@ fallback).
   / MSVCRT.DL.
 - tests/build/MKCHECK.PY and tests/build/DOCCHECK.PY -- host-only
   checks for `src/makefile` `%include` dependencies and
-  documentation/link/export consistency.
+  documentation/link/export consistency; DOCCHECK also finds
+  lines over 65 columns in all text files.
 
 Generated fixtures/binaries stay in scratch. Saved qualification
 criteria and provenance are described in D09ABI.MD and the
