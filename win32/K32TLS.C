@@ -173,11 +173,20 @@ void WINAPI DeleteCriticalSection(CritSect *cs)
     w32_zero(cs, sizeof(CritSect));
 }
 
-static __inline__ long xadd_op(long *p, long v)
+/*
+ * The DLL has one thread: only an interrupt handler can
+ * interfere with an update, so interrupts are off around it
+ * (XADD and CMPXCHG are 486 instructions). XCHG is a 386
+ * instruction and locks by itself.
+ */
+static long xadd_op(volatile long *p, long v)
 {
-    __asm__ __volatile__("lock xadd %0, %1"
-                         : "+r"(v), "+m"(*p) : : "cc");
-    return v;
+    int st = w32_ints_off();
+    long old = *p;
+
+    *p = (long)((DWORD)old + (DWORD)v);
+    w32_ints_back(st);
+    return old;
 }
 
 static __inline__ long xchg_op(long *p, long v)
@@ -187,11 +196,15 @@ static __inline__ long xchg_op(long *p, long v)
     return v;
 }
 
-static __inline__ long cmpxchg_op(long *p, long v, long cmp)
+static long cmpxchg_op(volatile long *p, long v, long cmp)
 {
-    __asm__ __volatile__("lock cmpxchg %2, %1"
-                         : "+a"(cmp), "+m"(*p) : "r"(v) : "cc");
-    return cmp;
+    int st = w32_ints_off();
+    long old = *p;
+
+    if (old == cmp)
+        *p = v;
+    w32_ints_back(st);
+    return old;
 }
 
 long WINAPI InterlockedIncrement(long *p)

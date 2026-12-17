@@ -4,7 +4,7 @@ T. It also runs ZRDXDPMI on PEs under the CauseWay-extended wmake
 (direct and through "command /c") and under resident HDPMI32:
 the exit code passes through, no register dump appears, a
 non-PE program on a foreign DPMI host gets the clear error.
-Faulting clients (a PE with HLT, a native COM with UD2) end with
+Faulting clients (a PE with CLTS, a native COM with UD2) end with
 an error level; the root survives, no hang. A hook that
 clears the EXEC stack guard word of the root (OVFHOOK.COM)
 must give the "EXEC stack overflow" text and level 1.

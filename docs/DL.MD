@@ -271,11 +271,18 @@ upx -9 --strip-relocs=0 APP.EXE
 zbind -r -n APP.EXE
 ```
 
-- **`-march=i586`** (or `-mno-sse -mno-sse2`): Mandatory for both
-  `.EXE` and `.DL` targets. 32-bit `w64devkit` / MinGW-w64
-  toolchains default to `-march=pentium4` and emit SSE2
-  instructions that fault with `C000001D` (illegal instruction)
-  because ZRDX does not enable `CR4.OSFXSR`.
+- **`-march=i586`** (or `-mno-sse -mno-sse2`): Mandatory for the
+  `.DL` targets; recommended for `.EXE` (it needs a 486 or
+  better; for a 386 see "Targeting a 386" below). 32-bit
+  `w64devkit` / MinGW-w64 toolchains default to
+  `-march=pentium4` and emit SSE2 instructions. ZRDX enables SSE
+  (`CR4.OSFXSR`) and AVX (`OSXSAVE`, `XCR0`) on RAW, XMS, VCPI
+  and `zrdxdpmi.exe`; a foreign DPMI host decides, and on a CPU
+  without SSE the code faults with `C000001D` (illegal
+  instruction). A program that uses them must check CPUID (and
+  OSXSAVE for AVX). 3DNow! needs no enabling. The DOSBox-X
+  dynamic core runs SSE2 integer instructions as MMX (wrong
+  results).
 - **`-fno-math-errno`**: Recommended alongside `-march=i586`.
   Prebuilt `libmingwex` math routines can emit P6
   `FCOMI`/`FUCOMI` instructions, which DOSBox-X
@@ -306,6 +313,31 @@ zbind -r -n APP.EXE
   - `GetModuleFileNameA`/`W` returns the canonical full path
     (expanding LFNs via `INT 21h AX=7160h CL=2` with `CL=0` and
     `AH=60h` fallback).
+
+### Targeting a 386
+
+The stock MinGW startup code has `LOCK CMPXCHG`, a 486
+instruction, so even `-march=i386` programs die with
+`C000001D` on a 386. `src/crt386.c` is a C-only replacement
+(`__set_app_type`, `_fpreset`, `__getmainargs`, `main`, `exit`;
+no C++ constructors, no wildcard arguments). The tools zbind,
+zconf and aligner are built this way (`src/MKTOOLS.PY`):
+
+```bat
+i686-w64-mingw32-gcc -O2 -march=i386 -fno-math-errno ^
+  -D__USE_MINGW_ANSI_STDIO=0 -mcrtdll=msvcrt-os ^
+  -static-libgcc -nostartfiles -Wl,-e,_start386 ^
+  -Wl,--dynamicbase -Wl,-s -o APP.EXE app.c crt386.c
+```
+
+The program must not use other 486 or newer instructions:
+the MinGW headers expand `InterlockedIncrement` and the like
+to `LOCK XADD` (call the KERNEL32 function through
+`GetProcAddress`, as `tests/win32/TI386.C` does), and prebuilt
+libraries may have them. A `.DL` module linked with the MinGW
+`DllMainCRTStartup` has the same `LOCK CMPXCHG`: link it
+freestanding (see the `.DL` recipe). Check the result with
+`python tests/build/CPUCHK.PY APP.EXE`.
 
 ### `.DL` Backend Library Build Recipe
 
@@ -518,8 +550,9 @@ which provides LFN).
 
 - **`bin/zbind.exe`**:
   - *Target*: dual Win32 + DOS PE32
-  - *Build*: `src/MKTOOLS.PY` (MinGW, Pattern 1 flags), UPX,
-    `stub-pmx` bound
+  - *Build*: `src/MKTOOLS.PY` (MinGW, Pattern 1 flags with
+    `-march=i386` and `src/crt386.c`, see "Targeting a 386"),
+    UPX, `stub-pmx` bound
 - **`bin/zconf.exe`**:
   - *Target*: dual Win32 + DOS PE32
   - *Build*: same

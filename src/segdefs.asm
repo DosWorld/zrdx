@@ -3,9 +3,10 @@
 ;                     (C) 2026, Viacheslav Komenda
 ;NASM version
 
-; Budgets (first number) are padded to 16 bytes. Native host
-; budgets keep headroom over the measured use (Text16 32,
-; IText16 32..40, Text 26..44 bytes); SWAPFAIL fits. Selector,
+; Budgets (first number) are the measured use of the
+; largest variant (SWAPFAIL, VENDOR) of each segment, padded
+; to 16 bytes. A larger IText16 of the SWAP PE host hangs the
+; build (limit not found, see docs/BUILD.MD). Selector,
 ; callback and stack limits and the page-aligned kernel tables
 ; do not grow.
 ; Rationale: docs/D09ABI.MD.
@@ -137,9 +138,9 @@ DPMIHOSTMaxLowData equ XCurSegBaseR
         SetupRTSeg 1200, 1200, Text16, EText16
 %endif
 %elifdef SWAP
-        SetupRTSeg 912, 912, Text16, EText16
+        SetupRTSeg 928, 928, Text16, EText16
 %else
-        SetupRTSeg 864, 864, Text16, EText16
+        SetupRTSeg 880, 880, Text16, EText16
 %endif
          ;RM data for IDPMI host
 segment Data16
@@ -255,18 +256,18 @@ segment Text
 %assign XCurSegBase KernelBase
 %ifdef SWAP
 %ifdef NativeHost
-        SetupRTSeg 18000, 18000, Text, IEData
+        SetupRTSeg 18160, 18160, Text, IEData
 %else
-        SetupRTSeg 10340, 10340, Text, IEData
+        SetupRTSeg 10459, 10459, Text, IEData
 %endif
 %elifdef NativeHost
-        SetupRTSeg 15536, 15536, Text, IEData
+        SetupRTSeg 15696, 15696, Text, IEData
 %elifdef VENDOR
-        SetupRTSeg 7846, 9000, Text, IEData
+        SetupRTSeg 8018, 9000, Text, IEData
 %elifdef PEMAX
-        SetupRTSeg 7923, 9000, Text, IEData
+        SetupRTSeg 8099, 9000, Text, IEData
 %else
-        SetupRTSeg 7840, 9000, Text, IEData
+        SetupRTSeg 7987, 9000, Text, IEData
 %endif
 segment IText
         SetupSeg 0000, 000, IText, Text

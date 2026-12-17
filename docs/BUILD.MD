@@ -236,8 +236,12 @@ required host dependency: zbind, zconf and aligner are one dual
 Win32 + DOS PE32 program each (386 or better). Bootstrap order:
 
 1. `python src/MKTOOLS.PY` builds unbound `ZBIND0.EXE`,
-   `ZCONF0.EXE` and `ALIGN0.EXE` (imports: KERNEL32 and MSVCRT
-   only, checked by `tests/build/IMPCHK.PY`).
+   `ZCONF0.EXE` and `ALIGN0.EXE` with `-march=i386` and the own
+   startup file `src/crt386.c` (the MinGW startup code has
+   `LOCK CMPXCHG`, a 486 instruction). Imports: KERNEL32 and
+   MSVCRT only, checked by `tests/build/IMPCHK.PY`; no
+   instruction newer than a 386, checked by
+   `tests/build/CPUCHK.PY`.
 2. `wmake all` (DOS, in `src`) builds `zrdxdpmi.exe`, the
    UPX-packed stubs and the UPX-packed tool copies, and copies
    `KERNEL32.DL` and `MSVCRT.DL` from `..\bin` into `src`
@@ -278,15 +282,16 @@ between assembler versions is made.
 Assembly roots zrdx.asm, zrdxpe.asm and zrdxrdf.asm include the
 shared runtime and select LE, PE and RDF loaders. NASM -> OMF ->
 DOS WLINK -> UPX -9 --8086 -> ALIGN0.EXE (run by zrdxdpmi) yields
-the default 14336-byte packed stubs. MinGW-w64 (MKTOOLS.PY)
+the default 14848-byte packed stubs. MinGW-w64 (MKTOOLS.PY)
 builds zbind, zconf and aligner from binder\zbind.c, zconf.c,
 aligner\aligner.c and the shared zcfg.c/zcfg.h module; UPX packs
 them and the makefile binds stub-pmx.exe onto them. The user
 explicitly approved increasing PSTUBSZ from 13312 to 14336 on
-2026-10-18 (HISTORY.TXT task 094). stub-pmx.exe alone uses PMXSZ
+2026-10-18 (HISTORY.TXT task 094) and to 14848 on 2026-12-16
+(SSE and AVX, T129). stub-pmx.exe alone uses PMXSZ
 = 19456 (18432 approved 2026-11-05, 18944 on 2026-11-11, 19456
-for .DL -> .DLL lookup). Runtime resource capacities and
-initialized code totals are unchanged.
+for .DL -> .DLL lookup). Runtime resource capacities are
+unchanged.
 
 The unpacked 29184-byte stub variants (STUB= selection) were
 removed with the aligner rewrite; the stub padding runs in the
@@ -321,6 +326,9 @@ python3 tests/swap/SWAPRUN.PY --fail --qemu $Q \
 export ZRDX_TREE=$W/chk
 python3 tests/win32/TESTTMP.PY
 python3 tests/win32/TESTWFS.PY
+python3 tests/win32/TESTSIM.PY
+python3 tests/win32/TEST386.PY
+python3 tests/win32/TESTFPU.PY
 python3 tests/dl/TESTDL.PY
 unset ZRDX_TREE
 python3 tests/mz/ALIGN.PY
@@ -328,9 +336,28 @@ python3 tests/build/DOCCHECK.PY
 python3 tests/build/MKCHECK.PY
 ```
 
-Every command must exit with status 0. ZRDX_TREE makes the three
-runners test the fresh build instead of bin/. The set took 53
+Every command must exit with status 0. ZRDX_TREE makes the five
+runners test the fresh build instead of bin/. TESTSIM.PY (task
+131) runs TSIMD.C on QEMU 486, pentium, pentium3, athlon,
+Haswell-noTSX and EPYC (RAW, XMS, VCPI), DOSBox-X (cputype
+auto and pentium_iii, cores auto and normal, HDPMI32), direct and
+bound with stub-pmx.exe; --refuse builds a tree whose CR4 write
+raises #GP; --bin DIR tests other binaries. TEST386.PY (task 136)
+runs on DOSBox-X cputype 386 and pentium: Interlocked* and the
+interrupt flag (TI386.C), zbind (bound, unpacked, packed; bind,
+-pmx, replace), zconf (print, change) and the aligner; it needs
+the tool forms of a CHECK.PY work folder (ZRDX_TREE/src; --src
+DIR names another folder). CHECK.PY also runs CPUCHK.PY on the
+built tools and DLLs. The set took 53
 minutes on the reference machine (2026-12-15).
+TESTFPU.PY (tasks 138-140) runs TFPU.C on QEMU 486, pentium,
+pentium3, Haswell and max (RAW, XMS, VCPI; PAE, SMEP and SMAP
+set before the start by TCRP.ASM on RAW and XMS, also for a
+second start), once with HDPMI32 and on DOSBox-X 486, pentium
+and pentium_iii (no x87 errors there). Runs that reload an
+error (sig, ts, cont) come last or alone: QEMU then ignores
+errors until reset. It takes about 20 minutes; --bin with
+--expect-fail shows that older binaries fail.
 
 ## Release number
 
@@ -455,6 +482,12 @@ fallback).
 - tests/build/IMPCHK.PY -- every import of bin/zbind.exe and
   zconf.exe (or the given files) is exported by bin/KERNEL32.DL
   / MSVCRT.DL.
+- tests/build/CPUCHK.PY -- no instruction newer than a 386 in
+  the given PE files (CHECK.PY: ZBIND0, ZCONF0, ALIGN0 and all
+  DLLs); i686-w64-mingw32-objdump decodes the code sections and
+  a "(bad)" fails; the CPUID-guarded code of K32EXA.ASM is
+  listed with exact counts. Old bin/KERNEL32.DL fails it.
+- tests/win32/TEST386.PY -- see "Full test set".
 - tests/build/MKCHECK.PY and tests/build/DOCCHECK.PY -- host-only
   checks for `src/makefile` `%include` dependencies and
   documentation/link/export consistency; DOCCHECK also finds
@@ -644,9 +677,11 @@ with an LFN driver) on RAW and XMS, for bound programs and
 for the native host. A full cycle takes over ten minutes.
 The swap file lives in the directory named by TEMP (else
 TMP, else the current one); long names need an LFN driver.
-SWAP-only ceilings: Text 10340 (native 18000), Text16 912
+SWAP-only ceilings: Text 10459 (native 18160), Text16 928
 (native 1280), IText16 2176 (native 1520), Data 400, packed
 stubs 16384. A SWAP build does not change ordinary builds.
+The SWAP PE host IText16 budget (2800) is a hard limit: 2810 or
+more hangs the first aligner run (cause not found).
 
 SWAPRUN.PY --fail builds a tree with SWAPFAIL as well and runs
 SWAPW (write error) and SWAPR (read error) on RAW
@@ -683,7 +718,7 @@ option leaves the file unchanged.
   `-std=gnu89 -O2 -march=i586 -ffreestanding`,
   `-shared -nostdlib -Wl,--dynamicbase`, `-lgcc`) and NASM
   `-f win32`, into OUTDIR (default `win32\`) as `*.DL`:
-  `KERNEL32.DLL` (172 exports), `MSVCRT.DLL` (372 exports),
+  `KERNEL32.DLL` (173 exports), `MSVCRT.DLL` (372 exports),
   `UCRTBASE.DLL` (397 exports, sharing `CRTCOM.DEF` +
   `UCRTBASE.DEF`), `USER32.DLL` (37 exports), `NTDLL.DLL`
   (11 exports), `ADVAPI32.DLL` (10 exports), and
@@ -694,7 +729,7 @@ option leaves the file unchanged.
   remains for the DOS parts and the test programs in
   `tests/win32` (an ABI cross-check).
 - `GENFWD.PY` (called by `BUILD.PY` with `KERNEL32.DEF`)
-  generates the 8th DLL, `KERNELBA.DL` (172 forwarder-only
+  generates the 8th DLL, `KERNELBA.DL` (173 forwarder-only
   exports to `KERNEL32.<Name>`). The DLLs are linked as `*.DLL`
   in a temporary folder (ld takes the internal name from the
   output name; the others import `KERNEL32.DLL`) and OUTDIR gets

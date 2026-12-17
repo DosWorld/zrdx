@@ -18,7 +18,7 @@
 [![DPMI](https://img.shields.io/badge/DPMI-0.9%20%E2%80%94%2049%2F49-red?style=for-the-badge)](docs/D09ABI.MD)
 [![Assembler](https://img.shields.io/badge/core-NASM%20assembly-purple?style=for-the-badge)](#-building-from-source)
 
-**⚡ stub 14 KB ⚡ DPMI 0.9: 49 of 49 ⚡ VCPI / XMS / RAW ⚡ up to 4 GB ⚡ LE · PE + DLL · RDOFF2 ⚡ Win32 console layer ⚡**
+**⚡ stub 14.5 KB ⚡ DPMI 0.9: 49 of 49 ⚡ VCPI / XMS / RAW ⚡ up to 4 GB ⚡ LE · PE + DLL · RDOFF2 ⚡ Win32 console layer ⚡**
 
 *Original author: Sergey Belyakov (1998-1999)
 Open source edition: DosWorld (2026)*
@@ -49,7 +49,7 @@ with Open Watcom (`-bt=nt`) or 32-bit MinGW-w64 runs in plain DOS.
 | 🔁 **DOS calls** | translates everything PMODE/W translates (except identification) and almost all of DOS4G/W |
 | 📁 **Long names** | **LFN API** (int 21h, AX=71xxh) with buffer translation |
 | 📋 **Clipboard** | **Windows clipboard API** (int 2Fh, AX=17xxh), text and bitmaps translated both ways |
-| 📏 **Size** | every packed stub is **14 336 bytes**; `stub-pmx.exe` (PE with imports or DLLs) is **19 456 bytes** |
+| 📏 **Size** | every packed stub is **14 848 bytes**; `stub-pmx.exe` (PE with imports or DLLs) is **19 456 bytes** |
 | 🪟 **Win32** | console layer: `KERNEL32`, `KERNELBASE`, `USER32`, `NTDLL`, `ADVAPI32`, `SHELL32`, `MSVCRT`, `UCRTBASE` (also the `api-ms-win-crt-*` names). See [`docs/WIN32.MD`](docs/WIN32.MD) |
 | 🛠️ **Tools** | built with **NASM + Open Watcom + MinGW-w64 + UPX** — no proprietary compilers |
 
@@ -168,8 +168,8 @@ The shipped Win32 DLLs are written from public API documentation only (clean roo
 
 | DLL | Exports | What it gives |
 |---|---|---|
-| `KERNEL32.DLL` | 172 | files, wide-character (`*W`) LFN file/directory APIs, console, memory and heap, environment, code pages, TEB/PEB behind `FS`, full SEH + `SetUnhandledExceptionFilter` + `RtlUnwind`, static and dynamic TLS, `LoadLibrary`, quoted executable path in `GetCommandLineA` / `GetCommandLineW`, monotonic 1,193,182 Hz 8254 PIT Read-Back `QueryPerformanceCounter` with 1-ms `GetTickCount` / `Sleep` |
-| `KERNELBA.DLL` | 172 | forwarders to `KERNEL32` (`KERNELBASE.DLL` under DOS 8.3) |
+| `KERNEL32.DLL` | 173 | files, wide-character (`*W`) LFN file/directory APIs, console, memory and heap, environment, code pages, TEB/PEB behind `FS`, full SEH + `SetUnhandledExceptionFilter` + `RtlUnwind`, static and dynamic TLS, `LoadLibrary`, quoted executable path in `GetCommandLineA` / `GetCommandLineW`, monotonic 1,193,182 Hz 8254 PIT Read-Back `QueryPerformanceCounter` with 1-ms `GetTickCount` / `Sleep` |
+| `KERNELBA.DLL` | 173 | forwarders to `KERNEL32` (`KERNELBASE.DLL` under DOS 8.3) |
 | `MSVCRT.DLL` | 372 | C runtime: stdio, strings, ctype, stdlib, time, math with x87 state, wide characters and `*w*` filesystem APIs, `setjmp`, `signal`, console keys `_getch` / `_getche` / `_kbhit`, temporary files, `%COMSPEC% /C` `system` / `_wsystem` |
 | `UCRTBASE.DLL` | 397 | Universal CRT runtime plus `api-ms-win-crt-*.dll` loader redirection |
 | `USER32.DLL` | 37 | console subset: `wsprintf` / `wvsprintf`, `MessageBox` (text), `GetKeyState` / `GetAsyncKeyState` for Shift, Ctrl, Alt and the lock keys (other keys give 0), system metrics, OEM/ANSI conversion |
@@ -218,6 +218,15 @@ APPDIR\
   MSVCRT.DL        :: ZRDX bin\MSVCRT.DL, copied (ignored by Windows)
   ENGINE.DLL       :: optional Win32 backend (used on Windows)
   ENGINE.DL        :: optional DOS/DPMI backend (used on DOS before ENGINE.DLL)
+```
+
+A program built with the stock MinGW startup code needs a 486 or better: that code has `LOCK CMPXCHG`, a 486 instruction, even with `-march=i386`. To run on a 386, use the startup file `src/crt386.c` (C only; it replaces the MinGW startup code, and `zbind`, `zconf` and `aligner` use it) and keep the rest of the program to 386 instructions (`python tests/build/CPUCHK.PY APP.EXE` checks it):
+
+```bat
+i686-w64-mingw32-gcc -O2 -march=i386 -fno-math-errno ^
+  -D__USE_MINGW_ANSI_STDIO=0 -mcrtdll=msvcrt-os -static-libgcc ^
+  -nostartfiles -Wl,-e,_start386 -Wl,--dynamicbase -Wl,-s ^
+  -o APP.EXE app.c crt386.c
 ```
 
 A program bound with a stub older than this release does not search `*.DL`: re-bind it with `zbind -r`, or use the libraries under their `*.DLL` names.
@@ -353,7 +362,7 @@ Only **free tools**. No Borland C, no TASM, no TLINK, no MS link.
 | [**MinGW-w64**](https://www.mingw-w64.org/) | `i686-w64-mingw32-gcc` (tested with 15.2) | the dual C tools `zbind`, `zconf`, `aligner` and the Win32 DLLs (required) |
 | [**UPX**](https://upx.github.io/) | 5.x (tested with 5.1.0 and 5.3.1) | packing the stubs and the tools |
 
-The C tools are built first by `python src\MKTOOLS.PY` (MinGW, flags of [`docs/DL.MD`](docs/DL.MD)); they import only `KERNEL32` and `MSVCRT`. On Windows, running `build.bat` in `src\` invokes `src\mkwin.py`, which assembles OMF objects with host NASM, builds the tools with MKTOOLS.PY, runs Open Watcom `wmake unpacked` inside a hidden DOSBox-X session using a private config copy, packs and aligns the stubs on the host (`14 336` bytes for `stub-le` / `stub-pe` / `stub-rdf`, `19 456` bytes for `stub-pmx`), packs the tools with UPX and binds them with `stub-pmx` (`zbind.exe`, `zconf.exe`, `aligner.exe`), and installs the binaries into `bin\`. On other hosts the same steps run inside DOSBox-X (`wmake all`, `wmake install`, see [`docs/BUILD.MD`](docs/BUILD.MD)). The 8 Win32 DLLs are built on the host (MinGW-w64 and NASM) by `python win32\BUILD.PY`; `src\mkwin.py` builds them into `bin\` first.
+The C tools are built first by `python src\MKTOOLS.PY` (MinGW, flags of [`docs/DL.MD`](docs/DL.MD)); they import only `KERNEL32` and `MSVCRT`. On Windows, running `build.bat` in `src\` invokes `src\mkwin.py`, which assembles OMF objects with host NASM, builds the tools with MKTOOLS.PY, runs Open Watcom `wmake unpacked` inside a hidden DOSBox-X session using a private config copy, packs and aligns the stubs on the host (`14 848` bytes for `stub-le` / `stub-pe` / `stub-rdf`, `19 456` bytes for `stub-pmx`), packs the tools with UPX and binds them with `stub-pmx` (`zbind.exe`, `zconf.exe`, `aligner.exe`), and installs the binaries into `bin\`. On other hosts the same steps run inside DOSBox-X (`wmake all`, `wmake install`, see [`docs/BUILD.MD`](docs/BUILD.MD)). The 8 Win32 DLLs are built on the host (MinGW-w64 and NASM) by `python win32\BUILD.PY`; `src\mkwin.py` builds them into `bin\` first.
 
 ```bat
 python MKTOOLS.PY     :: MinGW build of the dual tools (first)
@@ -390,9 +399,13 @@ All variables, the native host, QEMU qualification, installation and reports:
 | `tests/win32/` | the Win32 layer: console programs built by Open Watcom for KERNEL32, USER32, MSVCRT, UCRTBASE and the others |
 | `tests/win32/TESTWFS.PY` | Wide-path (`*W`) filesystem/CRT APIs, LFN `GetModuleFileNameA`, `FileTimeToDosDateTime`, `GetDiskFreeSpaceExA`, `_wgetenv`, `system`/`_wsystem`, and PIT `QueryPerformanceCounter`/`GetTickCount` resolution and monotonicity |
 | `tests/win32/TESTTMP.PY` | temporary files, `zrdxdpmi` under `wmake` and under a resident HDPMI32, faulting clients, the EXEC stack guard |
+| `tests/win32/TEST386.PY` | the tools and `Interlocked*` on DOSBox-X `cputype=386` and pentium; `tests/build/CPUCHK.PY` finds instructions newer than a 386 in the tools and DLLs |
+| `tests/win32/TESTSIM.PY` | SSE and AVX: CPUID against what really runs, XMM / YMM / x87 state across DOS calls and exceptions, on QEMU CPUs from 486 to EPYC and on DOSBox-X |
+| `tests/win32/TESTFPU.PY` | CRn and HLT in a client, PAE before the start, `IsProcessorFeaturePresent` against CPUID, x87 errors as SEH exceptions and `SIGFPE`, on QEMU CPUs, HDPMI32 and DOSBox-X |
 | `tests/pe/LACK.PY` | PE programs on hosts that lack a DPMI function (QEMU; `CHECK.PY --qemu PATH` runs it) |
 | `tests/dl/TESTDL.PY` | `.DL` -> `.DLL` lookup priority, split `MZ`+`PE32` dual Win32/DOS executables, UPX `--strip-relocs=0`, `stub-pmx` CPU exception SEH + `.DL` detach, `GetCommandLine` path quoting, and `MODULE.DLL!symbol` import diagnostics |
 | `tests/setup/ZRDXCONF.PY` | `zconf` settings trailer creation, option round-trips, and error handling |
+| `tests/build/IMPCHK.PY`, `CPUCHK.PY` | imports of the tools; no instruction newer than a 386 in the tools and DLLs |
 | `tests/build/MKCHECK.PY`, `DOCCHECK.PY` | Makefile `%include` dependency audit; documentation links, export counts and the 65-column line limit |
 | `tests/swap/` | the SWAP build, RAW and XMS on QEMU (`SWAPRUN.PY`) |
 | `tests/clip/` | clipboard mock |
@@ -444,6 +457,7 @@ src/        the sources (NASM and C), makefile, and build.bat
   zconf.c       the settings utility (zconf.exe)
   swapmm.asm    experimental paging to a file (SWAP builds)
   MKTOOLS.PY    MinGW build of zbind, zconf and aligner
+  crt386.c      their startup code (no 486 instruction)
   build.bat     Windows build (runs mkwin.py)
 win32/      the Win32 DLLs (C and NASM, built with BUILD.PY) and their
             export lists (.DEF)
@@ -473,7 +487,7 @@ Version **0.51OSE** moved the project to NASM + Open Watcom + UPX, stored the se
 at the end of the bound file, rewrote the configurator and binder, and added the PE and RDOFF2
 loaders. Current release **0.54OSE** and subsequent updates cover DPMI 0.9 hardening, the native
 `zrdxdpmi.exe` host with the PE loader and DLL service, portable C89 `zbind` and
-`zconf` (one dual Win32 + DOS build, 386+), `14 336`-byte packed stubs, the `19 456`-byte `stub-pmx.exe`, single-hop
+`zconf` (one dual Win32 + DOS build, 386+), `14 848`-byte packed stubs, the `19 456`-byte `stub-pmx.exe`, single-hop
 split `MZ`+`PE32` dual Win32/DOS binding, `.DL` -> `.DLL` library lookup, the 8 clean-room
 Win32 DLLs (`KERNEL32`, `KERNELBA`, `USER32`, `NTDLL`, `ADVAPI32`, `SHELL32`, `MSVCRT`,
 `UCRTBASE`, built with MinGW-w64), TEB/SEH/TLS, PIT-backed high-resolution timers, DOS detection with
@@ -487,7 +501,7 @@ plans in [`docs/BACKLOG.TXT`](docs/BACKLOG.TXT).
 
 - **Memory is not swapped to disk** in release builds. Swap-file paging exists only as an experimental build (`%assign SWAP 1`, tested on QEMU RAW/XMS, not on VCPI); see [`docs/BUILD.MD`](docs/BUILD.MD). DPMI 0600h/0601h count page locks there and are no-ops otherwise.
 - **DPMI:** 0.9 only; DPMI 1.0 is not implemented and not planned. The only vendor extension is `ZRDX` (0A00h on `stub-pmx.exe`); everywhere else 0A00h answers `CF=1`.
-- **PE / Win32:** console programs only, PE32 i386, no delay imports, no threads, no GUI (`MessageBox` writes text), no SSE (build MinGW programs with `-march=i586`). Only the functions listed in [`docs/WIN32.MD`](docs/WIN32.MD) exist; a missing DLL or import stops the load with a message (`"can't open PE DLL"`, `"unresolved PE import: MODULE.DLL!symbol"` or `"MODULE.DLL!#ordinal"`).
+- **PE / Win32:** console programs only, PE32 i386, no delay imports, no threads, no GUI (`MessageBox` writes text). SSE and AVX are enabled on RAW, XMS, VCPI and `zrdxdpmi.exe` (a foreign DPMI host decides); programs must check CPUID (and OSXSAVE for AVX), 3DNow! needs no enabling, and the DOSBox-X dynamic core runs SSE2 integer code as MMX with wrong results. XMM, YMM and x87 state survive exceptions (`CONTEXT.ExtendedRegisters`). Only the functions listed in [`docs/WIN32.MD`](docs/WIN32.MD) exist; a missing DLL or import stops the load with a message (`"can't open PE DLL"`, `"unresolved PE import: MODULE.DLL!symbol"` or `"MODULE.DLL!#ordinal"`).
 - **How it was verified:** the release matrix (55 native and 17 bound cases on each of RAW, XMS and VCPI,
   95 loader results, the Win32 suites) passed on the reference machine on 2026-12-16 with DOSBox-X 2024.03.01
   and QEMU 11.1.1 (`tests/dpmi/MATRIX.PY`). CPU-fault checks and the VCPI debug-watch checks need QEMU with a

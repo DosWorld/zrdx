@@ -884,3 +884,70 @@ Project resumed (2026-12-16)
 [T128] Line width check in DOCCHECK.PY (B45) (2026-12-16)
   - T126-T128: CHECK with LACK, TESTTMP, TESTWFS, DOCCHECK and
     MKCHECK passed. Not run: build.bat on Windows (B47).
+[T129] Kernel enables SSE and AVX (B50) (2026-12-16)
+  - PMInit: CR4.OSFXSR, OSXSAVE, XCR0 |= 7 by CPUID, under a
+    temporary #GP gate; nothing restored at exit (user). RAW,
+    XMS, VCPI, zrdxdpmi. CR4 bit 10 stays 0: #XM would arrive
+    as INT 13h. Text +96; stub-le/pe/rdf 14848 (approved).
+[T130] Win32 exceptions keep XMM and YMM (B50) (2026-12-16)
+  - K32EXA.ASM: FXSAVE into the CONTEXT (flag 20h), XSAVE area
+    next to it; FNSAVE only on old CPUs. A trial STMXCSR finds
+    a host that left OSFXSR clear (FXSAVE does not fault).
+[T131] TSIMD.C and TESTSIM.PY (B50) (2026-12-16)
+  - 32 runs on QEMU (486 to EPYC) and DOSBox-X, HDPMI32 too;
+    --refuse: start after a refused write. The old bin/ fails.
+    QEMU 11 TCG hangs on a reserved CR4 bit, so the refusal is
+    a bad segment load.
+[T132] Review, documentation, bin/ (B50) (2026-12-16)
+  - Review: garbage in the XRSTOR mask fixed. Full test set
+    passed before that fix; CHECK with LACK, TESTTMP, TESTWFS,
+    TESTSIM, TESTDL, ALIGN after it (only KERNEL32.DL
+    changed). bin/ refreshed. Real hardware not tested.
+[T133] Comparison with HX-DOS v2.24 (B50) (2026-12-16)
+  - HDPMI sets only CR4.OSFXSR, unguarded, and leaves it set;
+    DKRNL32 keeps only x87 in a CONTEXT. ZRDX also has AVX, a
+    guard, XMM and YMM in exceptions. Exit and nested programs
+    behave the same. Its gaps are B52-B56. HDPMI32 binary of
+    2024-02 tested; DKRNL32 was only read.
+[T134] Own startup code of the tools for a 386 (B51) (2026-12-17)
+  - src/crt386.c replaces the MinGW startup (LOCK CMPXCHG) in
+    zbind, zconf and aligner; -march=i386.
+
+[T135] 386 code in the Win32 DLLs (B51) (2026-12-17)
+  - Interlocked* disable interrupts with DPMI 0900h instead of
+    XADD and CMPXCHG; BUILD.PY uses -march=i386 -mtune=i586.
+
+[T136] Tests of 386 support (B51) (2026-12-17)
+  - New CPUCHK.PY (run by CHECK.PY), TEST386.PY and TI386.C. The
+    old binaries fail them. Full test set: 12 commands, exit 0.
+
+[T137] Docs, review and bin/ of B51 (2026-12-17)
+  - README, BUILD, DL, WIN32; review fixed an undeclared EAX
+    change. New zbind.exe (27662), zconf.exe (24078),
+    KERNEL32.DL. Not tested: Windows, a real 386.
+
+[T138] PAE, CRn and HLT in the host (B52-B54) (2026-12-17)
+  - RawSwitcherToPM clears CR4.PAE, SMEP and SMAP if CPUID shows
+    PAE. MOV CR0/CR2/CR4 with any register but ESP; CR4 writes
+    have no effect. HLT is skipped.
+
+[T139] IsProcessorFeaturePresent in KERNEL32 (B55) (2026-12-17)
+  - CPUID plus the state that the host has enabled.
+
+[T140] x87 errors as SEH exceptions (B56) (2026-12-17)
+  - IRQ 13 sets CR0.TS, the next x87 instruction gives exception
+    7 and C000008D..C0000093. KERNEL32 only. TFPU.C, TCRP.ASM,
+    TESTFPU.PY: 18 machines; the old bin/ fails.
+
+[T141] Merge with B51, review, full test set (2026-12-17)
+  - Review: CR4 by CPUID bits, not by family; FNINIT before the
+    FRSTOR of w32_resume. The tests found CPUFlags read from
+    overwritten low memory (386, RAW): now in Text16.
+  - DOSBox-X executes CALL ESP wrongly (4 bytes too low): the
+    watchpoint code uses the table DebugMoves instead of code
+    on the stack. TFLT.C faults with CLTS, HLT works now.
+  - B60 closed: TI386.C passes under HDPMI32 (XMS, VCPI).
+  - Full test set: 13 commands, exit 0. bin/: zrdxdpmi.exe
+    (35024), stubs, zbind, zconf, KERNEL32.DL (56320),
+    KERNELBA.DL. Not tested: real hardware, Windows.
+  - Installed bin/: one rare failure under HDPMI32 (B66).

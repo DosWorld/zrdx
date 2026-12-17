@@ -251,15 +251,17 @@ void WINAPI GetSystemTimeAsFileTime(FileTime *ft)
 static __inline__ DWORD pit_c2(void)
 {
     DWORD v;
+    int st = w32_ints_off();
 
-    __asm__ __volatile__("pushf\n\tcli\n\t"
-                         "mov $0xC2, %%al\n\tout %%al, $0x43\n\t"
+    __asm__ __volatile__("mov $0xC2, %%al\n\t"
+                         "out %%al, $0x43\n\t"
                          "in $0x40, %%al\n\tshl $16, %%eax\n\t"
                          "mov %%eax, %%edx\n\t"
                          "in $0x40, %%al\n\tmov %%al, %%dl\n\t"
                          "in $0x40, %%al\n\tmov %%al, %%dh\n\t"
-                         "popf\n\tmov %%edx, %%eax"
-                         : "=a"(v) : : "edx", "cc");
+                         "mov %%edx, %%eax"
+                         : "=a"(v) : : "edx", "memory", "cc");
+    w32_ints_back(st);
     return v;
 }
 

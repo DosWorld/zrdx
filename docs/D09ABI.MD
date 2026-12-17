@@ -131,8 +131,18 @@ interrupt-handler flag edits; RETF exception handlers edit their
 documented frame. Capture flags before disabling IRQs and
 updating the canonical return frame. Return CS/SS are forced to
 RPL3 and NT/VM are cleared. Internal copy/TLB/LLDT/VCPI gates
-have DPL1; optional CR emulation allows only EAX CR0/CR2 reads
-and MP/EM/TS changes.
+have DPL1; the #GP decoder (Exception0DHandler) skips HLT (wakes
+up at once; a real HLT needs IRQs in ring 0) and emulates MOV
+from/to CRn with any register but ESP: CR0, CR2 and CR4 can
+be read; CR0 writes change MP/EM/TS only (OffPMCR0 follows); CR4
+writes are accepted without effect (the host owns OSFXSR and
+OSXSAVE); CR3, and CR4 on a CPU whose CPUID bits
+(CPUFlags) show none of its features, end in #GP. It checks EIP
+against the CS limit (a 3-byte MOV at the very end is fine),
+keeps all registers and flags, and does not know prefixes (66h
+before MOV CRn is #GP). Every RAW and XMS switch to protected
+mode clears CR4.PAE, SMEP and SMAP first (RawSwitcherToPM in
+realhand.asm, if CPUID shows PAE; VCPI: the server owns CR4).
 
 Callbacks and real-mode passups use the locked stack and preserve
 their prior PM bridge. A per-client immutable 64 KB data alias
@@ -177,17 +187,28 @@ independently proxies the XMS entry to check paired calls and an
 upstream reference; RAW A20R and XMS A20X pass final
 qualification.
 
+## SSE and AVX
+
+PMInit (protinit.asm), after CR0 is set and when CPUType >= 6:
+CPUID.1 SSE -> CR4.OSFXSR (bit 9); AVX -> CR4.OSXSAVE (bit 18),
+read back, then XCR0 |= 7. A temporary #GP gate (vector 13)
+skips the rest when a write is refused (SSE stays when the AVX
+step fails). CR4.OSXMMEXCPT stays 0, nothing is restored at
+exit, all registers are kept. A foreign DPMI host decides for
+itself; 3DNow! needs no enabling. The Win32 layer saves the
+state in exceptions (docs/WIN32.MD).
+
 ## Qualification and budgets
 
 Size budgets are verified by tests/dpmi/SIZES.PY from measured
 listings and MZ artifacts. All fixed resource limits are
-unchanged. The native host budgets keep headroom: Text 15536,
-Text16 1200, IText16 1392 (SWAP 18000/1280/1520; PE host IText16
-2688, SWAP 2800); ordinary Text stays 7840. The native MZ file is
-19168 bytes. Default packed bound stubs (`stub-le.exe`,
-`stub-pe.exe`, `stub-rdf.exe`) are 14336 bytes, `stub-pmx.exe`
-(PE + DLL service) is 19456 bytes, and unpacked forms remain
-29184 bytes.
+unchanged. The native host budgets keep headroom: Text 15696,
+Text16 1200, IText16 1392 (SWAP 18160/1280/1520; PE host IText16
+2688, SWAP 2800); ordinary Text is 7987, Text16 880. The native
+MZ file is 19248 bytes. Default packed bound stubs
+(`stub-le.exe`, `stub-pe.exe`, `stub-rdf.exe`) are 14848 bytes,
+`stub-pmx.exe` (PE + DLL service) is 19456 bytes, and unpacked
+forms remain 29184 bytes.
 
 BUILD.MD and tests/dpmi/MATRIX.PY, QCHECK.PY, and REFRUN.PY
 distinguish current QEMU campaigns from historical DOSBox

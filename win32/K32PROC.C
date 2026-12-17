@@ -54,6 +54,47 @@ BOOL WINAPI IsDebuggerPresent(void)
     return FALSE;
 }
 
+extern int __cdecl w32_cpuid(DWORD leaf, DWORD sub, DWORD *r);
+extern DWORD w32_exmode;
+
+/*
+ * PF_* number -> CPUID bit: reg 0 EDX and 1 ECX of leaf 1, 2 EBX
+ * of leaf 7, 3 EDX of 80000001h; need 1 = SSE state enabled
+ * (w32_exmode bit 0), 2 = AVX state enabled (bit 1).
+ */
+static const struct {
+    BYTE pf, reg, bit, need;
+} pftab[] = {
+    {2, 0, 8, 0}, {3, 0, 23, 0}, {6, 0, 25, 1}, {7, 3, 31, 0},
+    {8, 0, 4, 0}, {10, 0, 26, 1}, {13, 1, 0, 1}, {14, 1, 13, 0},
+    {17, 1, 26, 2}, {36, 1, 9, 1}, {37, 1, 19, 1},
+    {38, 1, 20, 1}, {39, 1, 28, 2}, {40, 2, 5, 2}
+};
+
+/* FALSE for unknown features and without CPUID */
+BOOL WINAPI IsProcessorFeaturePresent(DWORD pf)
+{
+    static const DWORD leaf[4] = { 1, 1, 7, 0x80000001UL };
+    static const BYTE rix[4] = { 3, 2, 1, 3 };
+    DWORD r[4], max[4], l;
+    unsigned i;
+    W32T("IsProcessorFeaturePresent");
+
+    for (i = 0; i < sizeof pftab / sizeof pftab[0]; i++) {
+        if (pftab[i].pf != pf)
+            continue;
+        if (pftab[i].need && !(w32_exmode >> (pftab[i].need - 1)
+                               & 1))
+            return FALSE;
+        l = leaf[pftab[i].reg];
+        if (!w32_cpuid(l & 0x80000000UL, 0, max) || max[0] < l)
+            return FALSE;
+        w32_cpuid(l, 0, r);
+        return r[rix[pftab[i].reg]] >> pftab[i].bit & 1;
+    }
+    return FALSE;
+}
+
 void WINAPI OutputDebugStringA(const char *text)
 {
     W32T("OutputDebugStringA");

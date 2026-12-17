@@ -24,8 +24,8 @@ import tempfile
 HERE = Path(__file__).resolve().parent
 CC = os.environ.get("MINGW_PREFIX", "i686-w64-mingw32-") + "gcc"
 
-CFLAGS = ["-std=gnu89", "-O2", "-march=i586", "-ffreestanding",
-          "-Wall", "-Wno-array-bounds",
+CFLAGS = ["-std=gnu89", "-O2", "-march=i386", "-mtune=i586",
+          "-ffreestanding", "-Wall", "-Wno-array-bounds",
           "-fno-stack-protector", "-mno-stack-arg-probe",
           "-fno-strict-aliasing",
           "-fno-asynchronous-unwind-tables",

@@ -4,7 +4,27 @@ ZRDX TASK BACKLOG
 Active Tasks
 ------------
 
-(none)
+[T142] Kernel fixes: Exception0DHandler (B67) and CR0.TS (B64)
+  - src/prothand.asm: check #GP error code == 0, restore
+    OffException0DFlag on nested #GP, check opcode bytes [esi]
+    and [esi+1] before reading [esi+2].
+  - src/nathost.asm: clear CR0.TS in OffPMCR0 in NativeClientExit.
+
+[T143] KERNEL32 fixes: X87OFF race (B68) and pit_c2 IF (B59)
+  - win32/K32EXA.ASM: guard X87OFF in _w32_resume with DPMI
+    0900h virtual IF disable/restore.
+  - win32/W32.H, K32TLS.C, K32TIME.C: shared w32_ints_off/back
+    (DPMI 0900h) used by both K32TLS and pit_c2().
+
+[T144] CHECK.PY all DLLs (B62), cleanup, and regression tests
+  - tests/CHECK.PY: copy all 8 built *.DL into work/bin/.
+  - Remove stale win32/KERNELBA.DL.
+  - Add regression tests for B67, B64, B68, and B59 in TFPU.C,
+    TESTFPU.PY, and TI386.C.
+
+[T145] Code review, verification, bin/ refresh (B69), and docs
+  - Code review without tests, full hidden test runs, install all
+    8 rebuilt *.DL and host/stubs/tools into bin/, sync docs.
 
 Discovered Items / Side Backlog
 -------------------------------
@@ -26,3 +46,97 @@ Discovered Items / Side Backlog
   - CHECK.PY gives 95 since T06/T24 were dropped (B03).
     BUILD.MD and D09ABI.MD still say 99, and REPORT.PY
     requires 99 (seen only with the docs/EVID archive).
+
+[B57] Exception vectors 10h-1Fh are treated as interrupts
+  - #MF with CR0.NE=1 would arrive as INT 10h, #AC as INT 11h,
+    #XM as INT 13h. Clients cannot set these bits now. Found
+    while planning B56.
+
+[B58] Unmasked SSE errors end as C000001D
+  - CR4 bit 10 is 0, so the CPU gives #UD. KERNEL32 could look at
+    MXCSR and raise a float code. QEMU TCG does not raise SSE
+    errors: needs real hardware. From the manuals, not tested.
+
+[B59] K32TIME.C reads the PIT under PUSHF/CLI/POPF
+  - POPF may leave IF off under a host with a virtual IF (IOPL 0,
+    such as HDPMI). Use DPMI 0900h like K32TLS.C does. Found
+    during T135, not tested.
+
+[B61] SWAP PE host: IText16 above 2800 hangs the first ALIGN
+  - Seen with a budget of 2810 and unchanged code; the cause is
+    not found and nothing reports it. 2793 bytes are in use.
+
+[B62] CHECK.PY leaves old DLLs in its work bin/
+  - It copies only KERNEL32.DL and MSVCRT.DL there; the other six
+    come from the old bin/.
+
+[B63] GetSystemInfo always reports a level 5 CPU (586)
+  - Wrong on a 386 and 486; w32_cpuid can tell.
+
+[B64] CR0.TS stays set if the host kills a program between an x87
+error and the next x87 instruction
+  - The next program may get exception 7. From the code, not
+    tested.
+
+[B65] VENDOR build of zrdxpm.asm is over its Text budget
+  - Also before T138. The variant does not assemble.
+
+[B66] HDPMI32 as the host: an x87 error is sometimes lost
+  - TFPU "sig" on QEMU: 3 of 60 runs got no SIGFPE, no hang and
+    no crash; "x3" 60 of 60 passed. Under ZRDX 120 of 120 pass.
+    QEMU (see WIN32.MD, busy latch) or the IRQ 13 path: not
+    known. TESTFPU.PY can fail on the hdpmi machine: repeat it.
+
+[B67] Exception0DHandler: ring-0 #PF, error code, and flag leak
+  - src/prothand.asm:320-364 reads [esi+2] before checking [esi]
+    (ring-0 #PF if a 1/2-byte #GP ends at an unmapped page edge),
+    does not verify #GP error code == 0 before emulating HLT/CRn,
+    and leaves OffException0DFlag at 0 on a nested #GP.
+
+[B68] K32EXA.ASM X87OFF IRQ 13 race in _w32_resume
+  - win32/K32EXA.ASM:46-52, 168-172 clears _w32_x87pend before
+    restoring CR0 while IF=1. An IRQ 13 in between overwrites
+    _w32_x87cr0 with 0Ah and leaves CR0.TS stuck set.
+
+[B69] Six bin/*.DL are pre-T135 and stale win32/KERNELBA.DL
+  - bin/ADVAPI32, MSVCRT, NTDLL, SHELL32, UCRTBASE and USER32.DL
+    predate -march=i386 in win32/BUILD.PY (T135); rebuild and
+    refresh them. Delete stale win32/KERNELBA.DL (Dec 16).
+
+[B70] IsProcessorFeaturePresent(14) reports CMPXCHG16B in 32-bit
+  - win32/K32PROC.C:69 maps PF_COMPARE_EXCHANGE128 (14) to CPUID.
+    CMPXCHG16B is 64-bit mode only; 32-bit Windows returns FALSE.
+
+[B71] w32_cpumode infinite #UD loop if XGETBV faults
+  - win32/K32EXA.ASM:245-259, 270-272 keeps _w32_fxbad active
+    across xgetbv; a #UD jumps back to .fail with esi == 1.
+
+[B72] Unconditional x87 at startup and ignored __getmainargs rc
+  - win32/KERNEL32.C:400-421 calls fp_init() before w32_excinit()
+    (faults under a foreign host with CR0.EM=1). src/crt386.c:26
+    ignores the __getmainargs() return value.
+
+[B73] w32_x87probe writes unchanged CR0
+  - win32/K32EXA.ASM:368-385 writes back the read CR0 value and
+    does not verify that a foreign host allows changing MP/TS.
+
+[B74] Runner/build portability and cleanup nits
+  - tests/win32/TESTFPU.PY:28 hardcodes HDPMI32 path (should use
+    ZRDX_DRIVE_C); tests/build/CPUCHK.PY:25 hardcodes OBJDUMP
+    (should use MINGW_PREFIX); tests/win32/TEST386.PY:98-100
+    silently skips missing FORMS; src/mkwin.py:222-226 leaves
+    src/kernel32.dl and src/msvcrt.dl behind on cleanup.
+
+[B75] Stale MOV DR/CR comment in src/prothand.asm
+  - src/prothand.asm:836-839 still describes stack-local MOV DR
+    and MOV CR emulation (replaced by DebugMoves in T138/T141).
+
+[B76] TFPU.C dead t_again, misplaced comment, t_pae check
+  - tests/win32/TFPU.C:445-466 has t_ok's comment above unused
+    t_again(); t_pae() checks family() < 5 instead of
+    (leaf1d & 0x7E) used in t_crn() and prothand.asm.
+
+[B77] K32TLS.C InterlockedIncrement/Decrement signed overflow
+  - win32/K32TLS.C:231-239 adds/subtracts 1 on signed long
+    (use DWORD like xadd_op); ints_back(0) calls INT 31h 0900h
+    redundantly when interrupts were already disabled.

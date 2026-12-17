@@ -61,9 +61,9 @@ WIDE_ROOT = {"README.MD", "CLAUDE.MD", "LICENSE", "HISTORY.TXT",
              "DOCS/HISTORY.TXT", "DOCS/VCPI.TXT"}
 
 STUB_SIZES = (
-    ("stub-le.exe", 14336),
-    ("stub-pe.exe", 14336),
-    ("stub-rdf.exe", 14336),
+    ("stub-le.exe", 14848),
+    ("stub-pe.exe", 14848),
+    ("stub-rdf.exe", 14848),
     ("stub-pmx.exe", 19456),
 )
 

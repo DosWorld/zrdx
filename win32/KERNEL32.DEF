@@ -48,6 +48,7 @@ GetCurrentProcess
 GetCurrentProcessId
 TerminateProcess
 IsDebuggerPresent
+IsProcessorFeaturePresent
 OutputDebugStringA
 GetStartupInfoA
 GetSystemInfo

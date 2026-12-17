@@ -432,6 +432,14 @@ RawSwitcherToPM:
         push cs
         mov si, ROffSwitchTable + 12
         pop ds
+; the 2-level page tables need CR4.PAE clear; SMEP and SMAP
+; would stop the host (no PAE: no CR4 access)
+        test byte [ROffCPUFlags], 40h
+        jz .nocr4
+        mov eax, cr4
+        and eax, ~300020h
+        mov cr4, eax
+.nocr4:
         pushf                    ;set IOPL 3 and NT 0
         mov eax, [si - 12]
         mov cr3, eax
@@ -452,6 +460,8 @@ RawSwitcherToPM:
         lldt [si]
         ltr [si + 2]
         jmp dword far [si + 4]
+        LByte CPUFlags          ;CPUID leaf 1, EDX bits 0-7
+        db 0
 ; State 0 needs no action (VCPI or already-enabled RAW). States
 ; 5/6
 ; name the paired XMS local enable/disable operations. AL=1

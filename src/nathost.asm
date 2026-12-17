@@ -711,6 +711,8 @@ NativeClientExit:
         pop es
         mov ebp, [OffNativeRealBase]
         mov [ebp + ROffNativeExitCode], al
+        ; killed client must not leave CR0.TS for next program
+        and byte [ebp + ROffPMCR0], ~8
         mov ax, Data1Selector
         mov ds, ax
         mov es, ax

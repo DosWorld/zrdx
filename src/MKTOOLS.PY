@@ -2,8 +2,10 @@
 
 Builds the unbound PE32 images ZBIND0.EXE, ZCONF0.EXE and
 ALIGN0.EXE in this directory (flags: docs/DL.MD, Pattern 1).
-They import only KERNEL32 and MSVCRT.  The makefile binds them
-with stub-pmx.exe into zbind.exe, zconf.exe and aligner.exe.
+They run on a 386: crt386.c replaces the MinGW startup code
+(it has 486 instructions). They import only KERNEL32 and
+MSVCRT. The makefile binds them with stub-pmx.exe into
+zbind.exe, zconf.exe and aligner.exe.
 """
 import os
 from pathlib import Path
@@ -13,14 +15,16 @@ import sys
 
 SRC = Path(__file__).resolve().parent
 CC = os.environ.get("ZRDX_MINGW", "i686-w64-mingw32-gcc")
-FLAGS = ["-O2", "-march=i586", "-fno-math-errno",
+FLAGS = ["-O2", "-march=i386", "-fno-math-errno",
          "-D__USE_MINGW_ANSI_STDIO=0", "-mcrtdll=msvcrt-os",
-         "-static-libgcc", "-Wl,--dynamicbase", "-Wl,-s",
+         "-static-libgcc", "-nostartfiles", "-Wl,-e,_start386",
+         "-Wl,--disable-runtime-pseudo-reloc",
+         "-Wl,--dynamicbase", "-Wl,-s",
          "-Wl,--no-insert-timestamp"]
 TOOLS = (
-    ("ZBIND0.EXE", ("binder/zbind.c", "zcfg.c")),
-    ("ZCONF0.EXE", ("zconf.c", "zcfg.c")),
-    ("ALIGN0.EXE", ("aligner/aligner.c",)),
+    ("ZBIND0.EXE", ("binder/zbind.c", "zcfg.c", "crt386.c")),
+    ("ZCONF0.EXE", ("zconf.c", "zcfg.c", "crt386.c")),
+    ("ALIGN0.EXE", ("aligner/aligner.c", "crt386.c")),
 )
 
 

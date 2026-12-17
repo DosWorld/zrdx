@@ -1,4 +1,25 @@
-Version 0.54OSE
+Version 0.54OSE
+- Unmasked x87 errors reach SEH as C000008D..C0000093 (invalid,
+  stack check, denormal, zero divide, overflow, underflow,
+  inexact) through IRQ 13 and exception 7 (docs/WIN32.MD; test
+  tests/win32/TESTFPU.PY); SIGFPE works with them.
+- KERNEL32 IsProcessorFeaturePresent (CPUID and the SSE/AVX state
+  enabled by the host); also forwarded by KERNELBASE.
+- Clients may use MOV from/to CR0, CR2, CR4 with any register
+  (CR4 writes have no effect) and HLT (skipped); RAW and XMS
+  clear CR4.PAE, SMEP and SMAP at each switch (D09ABI.MD).
+- zbind, zconf and aligner run on a 386: they have their own
+  startup file (src/crt386.c) and -march=i386, because the
+  MinGW startup code has LOCK CMPXCHG, a 486 instruction; the
+  Win32 DLLs use 386 instructions only (Interlocked* disable
+  interrupts through DPMI 0900h instead of XADD and CMPXCHG;
+  -march=i386 -mtune=i586). Programs built with the MinGW
+  startup code still need a 486 (docs/DL.MD, "Targeting a
+  386"; tests tests/build/CPUCHK.PY, tests/win32/TEST386.PY).
+- SSE and AVX are enabled at start (CR4.OSFXSR, OSXSAVE, XCR0)
+  and Win32 exceptions keep XMM, YMM and x87 state
+  (CONTEXT.ExtendedRegisters, flag 0x20); the packed stubs are
+  14848 bytes (docs/WIN32.MD; test tests/win32/TESTSIM.PY).
 - GetKeyState and GetAsyncKeyState of USER32 report Shift,
   Ctrl, Alt (left and right too) and Caps, Num, Scroll Lock
   from the BIOS data area; they always returned 0 before

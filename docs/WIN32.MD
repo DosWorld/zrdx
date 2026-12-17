@@ -10,7 +10,8 @@ ZRDX executes standard 32-bit Win32 console PE32 executables
 The Win32 runtime consists of clean-room PE32 DLLs in `win32/*.C`
 and `win32/*.ASM`, built on the host by `win32/BUILD.PY` with
 32-bit MinGW-w64 GCC
-(`-std=gnu89 -O2 -march=i586 -ffreestanding`, no SSE) and NASM
+(`-std=gnu89 -O2 -march=i386 -mtune=i586 -ffreestanding`, no
+SSE; the DLLs run on a 386) and NASM
 (`nasm -f win32`), linked with `-shared -nostdlib` without any C
 runtime. Shared 32-bit dword-aligned memory and string primitives
 (`memcpy`, `memmove`, `memset`, `memcmp`, `memchr`, `str*`,
@@ -51,14 +52,14 @@ The files in `bin/` are named `*.DL` (see
 programs import.
 
 - **`KERNEL32.DLL`**:
-  - *Exports*: 172
+  - *Exports*: 173
   - *Export List*: `win32/KERNEL32.DEF`
   - *Scope*: Process, modules, command line, environment,
     memory/heaps, file/directory/LFN/volume I/O, console,
     codepages/UTF-8/UTF-16, TEB/TLS, SEH/`RtlUnwind`, and PIT
     high-resolution timing.
 - **`KERNELBA.DLL`**:
-  - *Exports*: 172
+  - *Exports*: 173
   - *Export List*: Generated (`win32/GENFWD.PY`)
   - *Scope*: Code-less PE forwarder DLL (internal DLL name
     `KERNELBASE.DLL`); every export forwards to
@@ -237,8 +238,57 @@ Implementation notes for the auxiliary DLLs:
   `00h` (`#DE` -> `0xC0000094`), `04h` (`#OF` -> `0xC0000095`),
   `05h` (`#BR` -> `0xC000008C`), `06h` (`#UD` -> `0xC000001D`),
   `0Ch` (`#SS` -> `0xC00000FD`), `0Dh` (`#GP` -> `0xC0000005`),
-  `0Eh` (`#PF` -> `0xC0000005`), `10h` (`#MF` -> `0xC0000090`),
-  and `11h` (`#AC` -> `0x80000002`).
+  `0Eh` (`#PF` -> `0xC0000005`), `10h` (`#MF`) and `11h`
+  (`#AC` -> `0x80000002`). Vector `10h` never arrives:
+  `CR0.NE` is 0 and the host treats 10h-1Fh as interrupts. x87
+  errors use exception `07h` (below).
+- **x87 errors** (`K32EXA.ASM`, `K32EXC.C`): `CR0.NE` is 0, so an
+  unmasked x87 error is IRQ 13 (slave PIC base from `0400h` plus
+  5, hooked with `0205h`, restored at exit). That handler runs on
+  the host stack and does not know the client address: it writes
+  0 to port `F0h`, sends EOI to `A0h` and `20h`, sets `CR0.MP`
+  and `TS` (the earlier values are kept) and returns; the x87
+  status is not cleared. The next x87 instruction gives exception
+  7 at the right address. Slot 7 of the stubs looks at the flag
+  set by the IRQ handler: not set, the old exception 7 handler
+  gets it unchanged; set, `excom` first clears MP/TS (every stub
+  does, so `FXSAVE`, `FNSAVE`, `XSAVE` and SSE in it cannot fault
+  with TS, and an unrelated exception between the IRQ and the x87
+  instruction does not lose the error: the status stays in
+  `FloatSave`, `w32_resume` loads it and the error comes again)
+  and builds the `CONTEXT` (`FNSAVE` only, the FPU stays
+  initialized). `w32_dispatch` takes the code from unmasked
+  status bits (`~CW & SW & 3Fh`), priority invalid (`0xC0000090`,
+  with SF `0xC0000092` stack check), denormal `0xC000008D`, zero
+  divide `0xC000008E`, overflow `0xC0000091`, underflow
+  `0xC0000093`, inexact `0xC000008F`; the address is the `FIP` of
+  the instruction that failed, `Eip` is the reporting one.
+  Nothing unmasked: execution continues. A filter that returns -1
+  without clearing `FloatSave.StatusWord` gets the error again,
+  as on Windows; with a cleared word the program goes on (not
+  seen on QEMU TCG: after port `F0h` it ignores a restored error
+  and all later ones until reset; real hardware untested). The
+  default control word of the CRT masks all errors: ordinary
+  programs see no change. MinGW startup maps these codes to
+  `SIGFPE` through `signal`. Not hooked: no FPU, or the DPMI host
+  refuses `MOV CR0` (probed at start under a temporary #GP
+  handler; ZRDX and HDPMI32 allow it; older ZRDX only with EAX,
+  which the code uses). At exit an armed MP/TS is cleared and the
+  error flags are cleared with `FNSAVE`/`FRSTOR` (registers kept;
+  this also releases the busy latch of QEMU), so the next program
+  does not see the error. Limits: while armed, any SSE or x87
+  instruction of the program (and of its interrupt handlers) gets
+  the error; a program killed by the host leaves MP/TS set; a
+  child started by `system()` while armed shares the FPU. SSE
+  errors (`CR4.OSXMMEXCPT` 0) still end as `0xC000001D`.
+- **`IsProcessorFeaturePresent`** (`K32PROC.C`): CPUID based
+  (`w32_cpuid`, FALSE without CPUID and for unknown numbers):
+  `PF_COMPARE_EXCHANGE_DOUBLE` 2, MMX 3, SSE 6, 3DNow! 7, RDTSC
+  8, SSE2 10, SSE3 13, CX16 14, XSAVE 17, SSSE3 36, SSE4.1 37,
+  SSE4.2 38, AVX 39, AVX2 40. SSE bits also need `w32_exmode` bit
+  0 (the host enabled `OSFXSR`), AVX, AVX2 and XSAVE bit 1 (AVX
+  state enabled). `GetSystemInfo` still reports level 5 whatever
+  the CPU is.
 - **`stub-pmx.exe` vs `zrdxdpmi.exe` exception stack frame**:
   whereas `zrdxdpmi.exe` delivers CPU exceptions on a separate
   locked stack, `stub-pmx.exe` pushes the 32-byte DPMI exception
@@ -248,10 +298,35 @@ Implementation notes for the auxiliary DLLs:
   (`0x2CC` bytes, including `FNSAVE` x87 state) and
   `EXCEPTION_RECORD` below active `esp`, then points the
   exception return frame at `w32_dispatch` on the faulting stack.
+- **SSE and AVX state**: the kernel (`PMInit`, RAW, XMS, VCPI and
+  `zrdxdpmi.exe`) sets `CR4.OSFXSR` when CPUID reports SSE,
+  and for AVX `CR4.OSXSAVE` and `XCR0 |= 7`; a refused write
+  (#GP) continues the start without it. `CR4.OSXMMEXCPT` stays
+  0. Under a foreign DPMI host that host decides. 3DNow! needs
+  no enabling. `w32_excinit` calls `w32_cpumode`: CPUID needs
+  `EFLAGS.ID`, FXSAVE is used when CPUID shows FXSR and SSE
+  and a trial STMXCSR (under a temporary #UD handler; it faults
+  when the host left `CR4.OSFXSR` clear) works,
+  XSAVE of the YMM halves when OSXSAVE, AVX and
+  `XGETBV & 6 == 6`. A 386/486 uses neither. `excom` puts on
+  the faulting stack (downwards): 16 bytes scratch of
+  `w32_resume`, the 64-byte aligned XSAVE area (832 bytes,
+  mask 4), the `CONTEXT` at 4 mod 16 and a dword with the XSAVE
+  area address (0 without). FXSAVE fills
+  `ExtendedRegisters` (+`0xCC`, XMM0 at +160, MXCSR at +24)
+  and sets `ContextFlags |= 0x20` (`0x1002F`), FNSAVE
+  `FloatSave` as before. `w32_resume` restores XRSTOR first,
+  then FXRSTOR (reserved MXCSR bits cleared with MXCSR_MASK,
+  `0xFFBF` if 0; the upper YMM halves stay), then FRSTOR (x87
+  from `FloatSave` wins). A handler may change XMM values in
+  the `CONTEXT`. The DOSBox-X dynamic core runs SSE2 integer
+  instructions as MMX (wrong results): do not trust it for
+  SSE2 code.
 - **Dispatch, `RtlUnwind`, and termination**: `w32_dispatch` and
   `RaiseException` walk the `FS:[0]` SEH chain. A handler
   returning `0` (`ExceptionContinueExecution`) resumes via
-  `w32_resume` (`FRSTOR` + register restore). If no frame handles
+  `w32_resume` (`XRSTOR`, `FXRSTOR`, `FRSTOR` + register
+  restore, see "SSE and AVX state" above). If no frame handles
   the exception, `UnhandledExceptionFilter` invokes any
   registered user filter (`SetUnhandledExceptionFilter`); any
   result other than `-1` prints
@@ -447,7 +522,16 @@ Implemented in `win32/K32TIME.C`:
   `LeaveCriticalSection`, `DeleteCriticalSection`,
   `InterlockedIncrement`, `InterlockedDecrement`,
   `InterlockedExchange`, `InterlockedExchangeAdd`, and
-  `InterlockedCompareExchange`.
+  `InterlockedCompareExchange`. They use 386 instructions only:
+  `XCHG` locks by itself; the others (`XADD` and `CMPXCHG` are
+  486 instructions) change the value with interrupts disabled,
+  which is enough for one thread (only an interrupt handler can
+  interfere). The interrupt flag is read and set back
+  with DPMI `INT 31h AX=0900h` (returns the previous state in
+  `AL`; `AX=0900h+state` sets it): `POPF` of a DPMI client may
+  not change IF, because the host keeps a virtual flag. The
+  return values are the exact old or new value; the test is
+  `tests/win32/TI386.C`, run by `TEST386.PY`.
 
 ## 13. Building and Testing
 
@@ -460,8 +544,8 @@ Implemented in `win32/K32TIME.C`:
   `KERNELBA.DL` with `win32/GENFWD.PY` from `KERNEL32.DEF`, all
   into OUTDIR (default `win32/`) as `*.DL`. `--trace` defines
   `W32TRACE` to print exported call traces. Only `KERNEL32.DLL`
-  is imported (by every other DLL); no SSE and no MinGW
-  runtime is used. See
+  is imported (by every other DLL); the DLLs themselves use no
+  SSE and no MinGW runtime. See
   [`docs/BUILD.MD`](BUILD.MD) for overall build details.
 - **Test suites**:
   - `tests/CHECK.PY`: host builds and DOSBox-X Win32 regression
@@ -472,6 +556,19 @@ Implemented in `win32/K32TIME.C`:
     CRT/UCRT/heap/I/O regressions, and throughput
     micro-benchmarks (`TOPT.C`) in unbound and co-located
     `.DL`-bound modes.
+  - `tests/win32/TESTSIM.PY`: `TSIMD.C` (CPUID against
+    executed SSE/AVX with checked results, XMM/YMM/x87 state
+    across DOS calls and exceptions) on QEMU CPUs (486 to
+    EPYC; RAW, XMS, VCPI), DOSBox-X and HDPMI32, direct and
+    bound; `--refuse` proves the start after a refused CR4
+    write.
+  - `tests/win32/TESTFPU.PY` (`TFPU.C`, `TCRP.ASM`): CRn with
+    several registers, CR3 refusal, HLT, PAE/SMEP/SMAP set before
+    the start (RAW, XMS, also after a previous program),
+    `IsProcessorFeaturePresent` against CPUID, every x87 error
+    code, continue, SIGFPE, an unrelated exception, XMM state,
+    exit with a pending error, a nested program; QEMU 486 to
+    max, HDPMI32 and DOSBox-X (no x87 errors there).
   - `tests/dl/TESTDL.PY`: binder/config tools (`zbind`/`zconf`)
     and `.DL` -> `.DLL` search priority tests.
 
@@ -482,13 +579,19 @@ Implemented in `win32/K32TIME.C`:
   general `CreateProcess` beyond `%COMSPEC% /C`
   `system()`/`_wsystem()` are out of scope.
 - **Compiler toolchains**: Open Watcom (`wcl386 -bt=nt`), Visual
-  C++, and 32-bit MinGW-w64 GCC are supported. Because ZRDX does
-  not enable `CR4.OSFXSR`, SSE/SSE2 instructions fault with
-  `0xC000001D` (`STATUS_ILLEGAL_INSTRUCTION`); compile 32-bit GCC
-  targets with
-  `-march=i586 -fno-math-errno -D__USE_MINGW_ANSI_STDIO=0
-  -Wl,--dynamicbase`
-  (or `-mno-sse -mno-sse2`).
+  C++, and 32-bit MinGW-w64 GCC are supported.
+  SSE/AVX are usable only where the host enabled them (see "SSE
+  and AVX state"), a program must check CPUID first (and
+  OSXSAVE plus `XGETBV & 6 == 6` for AVX); an unavailable
+  instruction faults with `0xC000001D`
+  (`STATUS_ILLEGAL_INSTRUCTION`). The tools are built with
+  `-march=i386 -fno-math-errno -D__USE_MINGW_ANSI_STDIO=0
+  -Wl,--dynamicbase` and `src/crt386.c` as the startup code (the
+  stock MinGW startup has `LOCK CMPXCHG`, a 486 instruction, and
+  programs built with it need a 486). `tests/build/CPUCHK.PY`
+  finds every instruction newer than a 386 in the tools and the
+  DLLs; only the `K32EXA.ASM` code behind the CPUID test is
+  allowed.
 - **One dual `zbind.exe` / `zconf.exe`**: the tools in `bin/` are
   PE32 programs bound to `stub-pmx.exe`; they run on Windows and
   on DOS (386 or better, `KERNEL32.DL` and `MSVCRT.DL` next to

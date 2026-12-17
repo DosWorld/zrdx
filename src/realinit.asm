@@ -867,6 +867,7 @@ cpu 386
         jnz EndCPUDetect@167
         mov ax, 1          ;16-31 bits of eax are cleared before
         db 0Fh, 0A2h ;cpuid
+        mov [ROffCPUFlags + PSP], dl
         and ax, 0F00h
 EndCPUDetect@167:
         mov [ROffCPUType + PSP], ah

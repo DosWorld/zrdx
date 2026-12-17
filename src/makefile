@@ -22,7 +22,7 @@
 #                              stub-pmx.exe, stub-rdf.exe) in
 #                              binder\. On Windows, run
 #                              build.bat.
-#   Stubs are packed to 14 KB, stub-pmx to 18 KB; see
+#   Stubs are packed to 14.5 KB, stub-pmx to 19 KB; see
 #   docs/BUILD.MD.
 #   wmake install              copy binder\ tools/stubs,
 #                              zconf.exe and zrdxdpmi.exe
@@ -43,9 +43,9 @@ NASM    = nasm $(NASMOPT) -f obj
 WLINK   = wlink option quiet
 UPX     = upx --8086 --ultra-brute --no-lzma --overlay=strip
 UPXPE   = upx -9 --strip-relocs=0
-# User-approved 14 KB packed-file ceiling; runtime limits are
+# User-approved 14.5 KB packed-file ceiling; runtime limits are
 # unchanged.
-PSTUBSZ = 14336
+PSTUBSZ = 14848
 # Approved 2026-11-05: stub-pmx (PE DLL service) only, 36 pages;
 # 37 pages (18944) approved 2026-11-11 for TLS callbacks and
 # DLLs; 38 pages (19456) for .DL -> .DLL lookup.

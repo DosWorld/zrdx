@@ -34,6 +34,46 @@
         mov [OffPMCR0], eax
         RRT
         mov cr0, eax
+        ;CPUType >= 6: CPUID SSE -> CR4.OSFXSR, AVX -> OSXSAVE
+        ;and XCR0 |= 7. A temporary #GP gate (CR4 or XCR0 write
+        ;refused) skips the rest; nothing is restored at exit.
+        ;CR4.OSXMMEXCPT stays 0.
+        pushad
+        cmp byte [OffCPUType], 6
+        jb CpuSetsEnd
+        mov ebp, esp
+        mov edi, OffIDT + 13*8
+        push dword [edi]
+        push dword [edi + 4]
+        mov dword [edi], (Code0Selector << 16) \
+                | (OffCpuSetsFail & 0FFFFh)
+        mov dword [edi + 4], (KernelBase & 0FFFF0000h) | 8E00h
+        push 1
+        pop eax
+        db 0Fh, 0A2h ;cpuid
+        bt edx, 25
+        jnc CpuSetsFail
+        mov eax, cr4
+        or ah, 2
+        mov cr4, eax
+        bt ecx, 28
+        jnc CpuSetsFail
+        bts eax, 18
+        mov cr4, eax
+        mov eax, cr4
+        bt eax, 18
+        jnc CpuSetsFail
+        xor ecx, ecx
+        db 0Fh, 01h, 0D0h ;xgetbv
+        or al, 7
+        db 0Fh, 01h, 0D1h ;xsetbv
+        LLabel CpuSetsFail
+CpuSetsFail:
+        lea esp, [ebp - 8]
+        pop dword [edi + 4]
+        pop dword [edi]
+CpuSetsEnd:
+        popad
         retf
 
         DPROC PL3Entry

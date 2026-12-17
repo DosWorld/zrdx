@@ -5,23 +5,34 @@
 ; 205). A stub runs on the host stack: it builds a CONTEXT and
 ; the arguments of w32_dispatch on the faulting stack, changes
 ; the exception frame to enter w32_dispatch there and returns,
-; like KiUserExceptionDispatcher.
+; like KiUserExceptionDispatcher. w32_cpumode tells at start
+; whether FXSAVE (SSE state in CONTEXT.ExtendedRegisters) and
+; XSAVE (upper YMM halves) may be used. The x87 error path
+; (IRQ 13, exception 7) is at the end of the file.
 
 bits 32
 
 CTXSZ equ 2CCh
 RECSZ equ 80
+XSZ equ 832                     ;XSAVE area, 64-byte aligned
+EXT equ 0CCh                    ;CONTEXT.ExtendedRegisters
 
 section .text
 
-global _w32_excstubs, _w32_resume
-extern _w32_dispatch
+global _w32_excstubs, _w32_resume, _w32_cpumode, _w32_fxbad
+global _w32_cpuid, _w32_x87irq, _w32_x87probe, _w32_gpbad
+global _w32_x87clr, _w32_x87ds, _w32_x87pend, _w32_x87old
+extern _w32_dispatch, _w32_exmode
 
 ; stub n is at _w32_excstubs + 16 * n
 %macro STUB 1
         align 16
+%if %1 = 7
+        jmp x87nm
+%else
         push dword %1
         jmp excom
+%endif
 %endmacro
 
 _w32_excstubs:
@@ -31,7 +42,15 @@ _w32_excstubs:
 %assign n n + 1
 %endrep
 
-; (the x87 state is saved with FNSAVE and restored by resume)
+; clears MP and TS armed by _w32_x87irq (uses eax)
+%macro X87OFF 0
+        mov byte [_w32_x87pend], 0
+        mov eax, cr0
+        and al, 0F5h
+        or al, [_w32_x87cr0]
+        mov cr0, eax
+%endmacro
+
 ; copies the saved dword [ebp + %1] to the CONTEXT field %2
 %macro SAVE 2
         mov eax, [ebp + %1]
@@ -40,7 +59,11 @@ _w32_excstubs:
 
 ; frame after pushad: edi esi ebp esp ebx edx ecx eax (0..28),
 ; n 32, return eip/cs 36/40, error code 44, eip 48, cs 52,
-; eflags 56, esp 60, ss 64
+; eflags 56, esp 60, ss 64.
+; Below the faulting esp: 16 bytes scratch of w32_resume, the
+; XSAVE area (mode bit 1), the CONTEXT at 4 mod 16 (FXSAVE
+; needs 16-byte alignment of ExtendedRegisters) and after it a
+; dword with the XSAVE area address or 0.
 excom:
         pushad
         mov ebp, esp
@@ -49,6 +72,11 @@ excom:
         mov ax, [ebp + 64]
         mov ds, ax
         mov es, ax
+        cmp byte [_w32_x87pend], 0
+        je .noarm
+        X87OFF
+        mov ax, [ebp + 64]
+.noarm:
         mov ebx, [ebp + 60]
         mov cx, ss
         cmp ax, cx
@@ -57,16 +85,44 @@ excom:
         jae .top
         mov ebx, esp
 .top:
-        sub ebx, 16 + CTXSZ
+        sub ebx, 16
+        xor esi, esi
+        test byte [_w32_exmode], 2
+        jz .noxs
+        sub ebx, XSZ
+        and ebx, -64
+        mov esi, ebx
+.noxs:
+        sub ebx, CTXSZ + 4 + 12
+        and ebx, -16
+        add ebx, 4
         mov edi, ebx
-        mov ecx, CTXSZ / 4
+        mov ecx, (CTXSZ + 4) / 4
         xor eax, eax
         cld
         rep stosd
+        mov [ebx + CTXSZ], esi
         mov dword [ebx], 1000Fh
+        test byte [_w32_exmode], 1
+        jz .nofx
+        or dword [ebx], 20h
+        fxsave [ebx + EXT]
+.nofx:
+        test esi, esi
+        jz .noxsv
+        lea edi, [esi + 512]            ;XSAVE header: zero
+        mov cl, 16
+        rep stosd
+        mov al, 4                       ;EDX:EAX = 0:4, YMM_Hi128
+        cdq
+        db 0Fh, 0AEh, 26h               ;xsave [esi]
+.noxsv:
         fnsave [ebx + 1Ch]              ;FloatSave: 108 bytes
-        cmp dword [ebp + 32], 16
+        mov eax, [ebp + 32]
+        cmp eax, 16
         je .fpclean                     ;pending x87 error: init
+        cmp eax, 7
+        je .fpclean
         frstor [ebx + 1Ch]
 .fpclean:
         mov ax, gs
@@ -107,7 +163,23 @@ excom:
 ; void __cdecl w32_resume(CONTEXT *ctx): continues at ctx->Eip
 ; with the registers of ctx. Everything is copied above the new
 ; ESP first: the CONTEXT lies below it and an IRQ may reuse it.
+; XRSTOR (YMM upper halves) comes before FXRSTOR, which leaves
+; them alone; FRSTOR comes last, the x87 state of FloatSave wins.
 _w32_resume:
+        cmp byte [_w32_x87pend], 0
+        je .noarm
+        mov eax, 0900h
+        int 31h
+        push eax
+        cmp byte [_w32_x87pend], 0
+        je .reint
+        X87OFF
+.reint:
+        pop eax
+        and eax, 1
+        add eax, 0900h
+        int 31h
+.noarm:
         mov eax, [esp + 4]
         mov edx, [eax + 0C4h]
         sub edx, 16
@@ -119,6 +191,29 @@ _w32_resume:
         mov [edx + 8], ecx
         mov ecx, [eax + 0B8h]
         mov [edx + 12], ecx
+        mov ecx, [eax + CTXSZ]
+        test ecx, ecx
+        jz .noxs
+        push eax
+        push edx
+        push 4                          ;EDX:EAX = 0:4
+        pop eax
+        cdq
+        db 0Fh, 0AEh, 29h               ;xrstor [ecx]
+        pop edx
+        pop eax
+.noxs:
+        test byte [eax], 20h
+        jz .nofx
+        mov ecx, [eax + EXT + 28]       ;MXCSR_MASK
+        test ecx, ecx
+        jnz .mask
+        mov ecx, 0FFBFh
+.mask:
+        and [eax + EXT + 24], ecx       ;no reserved MXCSR bits
+        fxrstor [eax + EXT]
+.nofx:
+        fninit                  ;FRSTOR waits: drop an old error
         frstor [eax + 1Ch]
         mov edi, [eax + 9Ch]
         mov esi, [eax + 0A0h]
@@ -130,3 +225,176 @@ _w32_resume:
         pop eax
         popfd
         ret
+
+; int __cdecl w32_cpumode(void): bit 0 = FXSAVE works, bit 1 =
+; XSAVE of the YMM halves works. CPUID needs EFLAGS.ID to
+; toggle; STMXCSR is tried under the #UD handler w32_fxbad (the
+; host may have left CR4.OSFXSR clear: SSE then faults, and
+; flag 20h would promise state nobody can use); XGETBV runs
+; only when CPUID shows OSXSAVE.
+_w32_cpumode:
+        push ebx
+        push esi
+        push edi
+        push ebp
+        mov ebp, esp
+        xor esi, esi
+        sub esp, 16
+        push esp
+        push 0
+        push 1
+        call _w32_cpuid
+        add esp, 12
+        test eax, eax
+        jz .done
+        mov edi, [esp + 8]              ;ecx
+        mov edx, [esp + 12]
+        and edx, 3000000h               ;FXSR and SSE
+        cmp edx, 3000000h
+        jne .done
+        push eax
+        db 0Fh, 0AEh, 1Ch, 24h          ;stmxcsr [esp]
+        inc esi
+.fail:
+        test esi, esi
+        jz .done
+        and edi, 18000000h              ;OSXSAVE and AVX
+        cmp edi, 18000000h
+        jne .done
+        xor ecx, ecx
+        db 0Fh, 01h, 0D0h               ;xgetbv
+        and al, 6
+        cmp al, 6
+        jne .done
+        or esi, 2
+.done:
+        mov eax, esi
+        mov esp, ebp
+        pop ebp
+        pop edi
+        pop esi
+        pop ebx
+        ret
+
+; #UD handler of the probe: continue at .fail
+_w32_fxbad:
+        mov dword [esp + 12], _w32_cpumode.fail
+        retf
+
+; int __cdecl w32_cpuid(DWORD leaf, DWORD sub, DWORD *r): 0
+; when EFLAGS.ID does not toggle (no CPUID), else 1 and r[0..3]
+; = EAX, EBX, ECX, EDX of the leaf.
+_w32_cpuid:
+        push ebx
+        push esi
+        pushfd
+        pop ecx
+        mov eax, ecx
+        xor eax, 200000h
+        push eax
+        popfd
+        pushfd
+        pop eax
+        push ecx
+        popfd
+        xor eax, ecx
+        and eax, 200000h
+        jz .ret
+        mov eax, [esp + 12]
+        mov ecx, [esp + 16]
+        cpuid
+        mov esi, [esp + 20]
+        mov [esi], eax
+        mov [esi + 4], ebx
+        mov [esi + 8], ecx
+        mov [esi + 12], edx
+        xor eax, eax
+        inc eax
+.ret:
+        pop esi
+        pop ebx
+        ret
+
+; x87 errors. CR0.NE is 0: an unmasked error comes as IRQ 13
+; on the host stack, without the address of the client. The IRQ
+; handler only arms CR0.MP and TS (the status word stays); the
+; next x87 instruction gives exception 7 (slot 7 of the stubs)
+; at the right address: excom clears them and builds the CONTEXT.
+; The variables live in the code segment: the handlers read them
+; with CS, the IRQ handler writes them through the data
+; selector w32_x87ds (flat, the same linear addresses).
+_w32_x87ds:
+        dw 0
+_w32_x87pend:
+        db 0                            ;1 = MP and TS armed
+_w32_x87cr0:
+        db 0                            ;MP and TS before arming
+_w32_x87old:
+        dd 0                            ;previous exception 7
+        dw 0
+        align 4
+
+_w32_x87irq:
+        push eax
+        push ds
+        mov ax, [cs:_w32_x87ds]
+        mov ds, ax
+        xor al, al
+        out 0F0h, al                    ;release the busy latch
+        mov al, 20h
+        out 0A0h, al                    ;EOI: slave, master
+        out 20h, al
+        cmp byte [_w32_x87pend], 0
+        jne .armed
+        mov eax, cr0
+        mov [_w32_x87cr0], al
+        and byte [_w32_x87cr0], 0Ah
+        or al, 0Ah
+        mov cr0, eax
+        mov byte [_w32_x87pend], 1
+.armed:
+        pop ds
+        pop eax
+        iretd
+
+; exception 7: armed by us -> x87 error, else previous handler
+x87nm:
+        cmp byte [cs:_w32_x87pend], 0
+        je .old
+        push dword 7
+        jmp excom
+.old:
+        jmp far [cs:_w32_x87old]
+
+; void __cdecl w32_x87clr(void): disarms MP and TS (eax)
+_w32_x87clr:
+        X87OFF
+        ret
+
+; int __cdecl w32_x87probe(void): 1 when an FPU exists with
+; CR0.EM and TS clear and CR0 may be written (a foreign DPMI
+; host may refuse; EAX only: older ZRDX hosts). Runs under the
+; #GP handler w32_gpbad. FNSTCW is non-waiting: no error.
+_w32_x87probe:
+        push ebp
+        mov ebp, esp
+        xor edx, edx
+        mov eax, cr0
+        test al, 0Ch
+        jnz .fail
+        mov cr0, eax
+        push edx
+        fnstcw [esp]
+        pop eax
+        test ax, ax                     ;0 = no FPU
+        jz .fail
+        inc edx
+.fail:
+        mov eax, edx
+        pop ebp
+        ret
+
+; #GP handler of the probe: continue at .fail
+_w32_gpbad:
+        mov dword [esp + 12], _w32_x87probe.fail
+        retf

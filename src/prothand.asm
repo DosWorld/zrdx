@@ -317,67 +317,93 @@ L098:
         ; test [esp+F].IFrCS, 2         ;exception from
         ; kernel(CPL < 2)?
         ;jz   @@ExceptionWithCodeH
+        cmp dword [esp + 4], 0
+        jnz .plain
         shr byte [ss:OffException0DFlag], 1
         _ifnot jc
+          mov byte [ss:OffException0DFlag], 1
           mov esp, [ss:OffException0DStack]
-          jmp ExceptionWithCodeH@84
+.plain:   jmp ExceptionWithCodeH@84
         _endif
         mov [ss:OffException0DStack], esp
-        push esi
+        pushad
         push ds
-        lds esi, [esp + F + 8 + IFrEIP]         ;cs:eip
-        push eax
+%assign F 8 + 36
+        lds esi, [esp + F + IFrEIP]             ;cs:eip
         ; Do not let the decoder's own memory access fault on a
-        ; valid
-        ; client #GP at the end of its code segment.
-        lsl eax, word [esp + 24]
+        ; valid client #GP at the end of its code segment.
+        lsl eax, word [esp + F + IFrCS]
         jnz ToCommonTrap@84
+        cmp esi, eax
+        ja ToCommonTrap@84
+        push 1
+        pop ecx                 ;instruction length
+        cmp byte [esi], 0F4h    ;HLT: wakes up at once
+        je ClientCRDone@84
+        cmp byte [esi], 0Fh
+        jne ToCommonTrap@84
         sub eax, 2
         jc ToCommonTrap@84
         cmp esi, eax
         ja ToCommonTrap@84
-        ; Preserve the old EAX-only FPU/CR2 compatibility without
-        ; executing arbitrary client CR/DR instructions on the
-        ; host stack.
-        mov ax, [esi]
-        cmp ax, 200Fh
-        je ReadClientCR@84
-        cmp ax, 220Fh
-        jne ToCommonTrap@84
-        cmp byte [esi + 2], 0C0h  ;only MOV CR0,EAX
-        jne ToCommonTrap@84
+        mov al, [esi + 1]
+        sub al, 20h
+        test al, ~2
+        jnz ToCommonTrap@84
+        mov cl, 3
+        ; EBX - control register, EDX - PUSHAD slot of the other
+        movzx ebx, byte [esi + 2]
+        mov edx, ebx
+        shr ebx, 3
+        and ebx, 7
+        not edx
+        and edx, 7
+        cmp dl, 3               ;ESP is the client's, not here
+        je ToCommonTrap@84
+        cmp bl, 4
+        jne .known
+        ; VME, DE, PSE, TSC, MSR or PAE: CR4 exists
+        test byte [ss:OffCPUFlags], 7Eh
+        RRT 1
+        jz ToCommonTrap@84
+.known: test al, al
+        jz ReadClientCR@84
+        ; CR4 writes have no effect: the host has set its bits
+        cmp bl, 4
+        je ClientCRDone@84
+        test ebx, ebx
+        jnz ToCommonTrap@84
         mov eax, cr0
-        xor eax, [esp]
+        xor eax, [esp + 4 + edx*4]
         test eax, ~0Eh           ;only MP/EM/TS may change
         jnz ToCommonTrap@84
-        mov eax, [esp]
+        mov eax, [esp + 4 + edx*4]
         mov cr0, eax
+        mov [ss:OffPMCR0], eax
+        RRT
         jmp short ClientCRDone@84
 ReadClientCR@84:
-        cmp byte [esi + 2], 0D0h  ;MOV EAX,CR2
-        jne ReadClientCR0@84
-        mov eax, cr2
-        jmp short ClientCRDone@84
-ReadClientCR0@84:
-        cmp byte [esi + 2], 0C0h
-        jne ToCommonTrap@84
         mov eax, cr0
+        test ebx, ebx
+        jz .store
+        mov eax, cr2
+        cmp bl, 2
+        je .store
+        cmp bl, 4
+        jne ToCommonTrap@84
+        mov eax, cr4
+.store: mov [esp + 4 + edx*4], eax
 ClientCRDone@84:
-        add esp, 4
-        mov esi, cr0
-        mov [ss:OffPMCR0], esi
-        RRT
+        add [esp + F + IFrEIP], ecx
         pop ds
-        pop esi
-        add dword [esp + F + IFrEIP], 3
+        popad
         ; drop exception number and error code
         add esp, 8
         mov byte [ss:OffException0DFlag], 1
         iretd
 ToCommonTrap@84:
-        pop eax
         pop ds
-        pop esi
+        popad
         mov byte [ss:OffException0DFlag], 1
         jmp ExceptionWithCodeH@84
 
@@ -874,14 +900,9 @@ DebugService:
         mov eax, dr6
         btr eax, ecx
         mov dr6, eax
-        mov ebx, ecx
-        shl ebx, 3
-        ; MOV DRn,EAX; RET, confined to this stack
-        push 0C3C0230Fh
-        or [esp + 2], bl
         mov eax, ebp
-        call esp
-        add esp, 4
+        lea ebx, [ecx*4 + OffDebugMoves]
+        call ebx
         movzx eax, dl
         dec eax
         shl eax, 2
@@ -909,6 +930,16 @@ DebugService:
         or esi, 700h
         mov dr7, esi
         jmp short DebugOK
+        ; 4 bytes each
+        LLabel DebugMoves
+        mov dr0, eax
+        ret
+        mov dr1, eax
+        ret
+        mov dr2, eax
+        ret
+        mov dr3, eax
+        ret
 DebugHandle:
         movzx ecx, bx
         cmp ecx, 4

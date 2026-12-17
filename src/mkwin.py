@@ -19,7 +19,7 @@ SRC = Path(__file__).resolve().parent
 ROOT = SRC.parent
 BIN = ROOT / "bin"
 
-PSTUBSZ = 14336
+PSTUBSZ = 14848
 PMXSZ = 19456
 UPX_STUB = ["--8086", "--ultra-brute", "--no-lzma",
             "--overlay=strip"]

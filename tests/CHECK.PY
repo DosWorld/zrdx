@@ -56,7 +56,7 @@ def fingerprint():
 
 
 def config(work, profile, real_clip, lfn="true", core="auto",
-           hdpmi=False):
+           hdpmi=False, cputype=None):
     original = CFG["require"]("ZRDX_DOSCONF").read_text(
         encoding="utf-8", errors="replace")
     write(work / "USER.CON", original)
@@ -73,6 +73,8 @@ def config(work, profile, real_clip, lfn="true", core="auto",
               "ems": "emm386" if profile == "vcpi" else "false",
               "dos clipboard api": "true" if real_clip else
               "false"}
+    if cputype:
+        values["cputype"] = cputype
     for key, value in values.items():
         base = re.sub(r"(?m)^" + re.escape(key) + r"\s*=.*$",
                       key + " = " + value, base)
@@ -315,11 +317,15 @@ echo FAILED > STATUS.LOG
         path = work / "bin" / file
         if not path.is_file():
             raise RuntimeError("missing tool " + file)
-    print(command([sys.executable,
-                   str(ROOT / "tests/build/IMPCHK.PY")]
-                  + [str(work / "src" / n) for n in
-                     ("ZBIND0.EXE", "ZCONF0.EXE", "ALIGN0.EXE")],
-                  ROOT), flush=True)
+    unpacked = [str(work / "src" / n) for n in
+                ("ZBIND0.EXE", "ZCONF0.EXE", "ALIGN0.EXE")]
+    dlls = [str(p) for p in
+            sorted((work / "win32").glob("*.DL"))]
+    for script, files in (("IMPCHK.PY", unpacked),
+                          ("CPUCHK.PY", unpacked + dlls)):
+        print(command([sys.executable,
+                       str(ROOT / "tests/build" / script)]
+                      + files, ROOT), flush=True)
     if args.build_only:
         print("PASS build only", work, flush=True)
         return 0
