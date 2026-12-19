@@ -5,10 +5,8 @@
 
 ; Budgets (first number) are the measured use of the
 ; largest variant (SWAPFAIL, VENDOR) of each segment, padded
-; to 16 bytes. A larger IText16 of the SWAP PE host hangs the
-; build (limit not found, see docs/BUILD.MD). Selector,
-; callback and stack limits and the page-aligned kernel tables
-; do not grow.
+; to 16 bytes. Selector, callback and stack limits and the
+; page-aligned kernel tables do not grow.
 ; Rationale: docs/D09ABI.MD.
 ;segment definitions for
 ;real mode rezident switchers for ZRDX DPMI host under VCPI
@@ -156,7 +154,7 @@ segment RelocR0
 segment IText16
 %ifdef NATIVEPE
 %ifdef SWAP
-        SetupRTSeg 2800, 3600, IText16, RelocR0
+        SetupRTSeg 2864, 3600, IText16, RelocR0
 %else
         SetupRTSeg 2688, 3600, IText16, RelocR0
 %endif
@@ -256,18 +254,18 @@ segment Text
 %assign XCurSegBase KernelBase
 %ifdef SWAP
 %ifdef NativeHost
-        SetupRTSeg 18160, 18160, Text, IEData
+        SetupRTSeg 18192, 18192, Text, IEData
 %else
-        SetupRTSeg 10459, 10459, Text, IEData
+        SetupRTSeg 10496, 10496, Text, IEData
 %endif
 %elifdef NativeHost
-        SetupRTSeg 15696, 15696, Text, IEData
-%elifdef VENDOR
-        SetupRTSeg 8018, 9000, Text, IEData
+        SetupRTSeg 15712, 15712, Text, IEData
 %elifdef PEMAX
-        SetupRTSeg 8099, 9000, Text, IEData
+        SetupRTSeg 8128, 9000, Text, IEData
+%elifdef VENDOR
+        SetupRTSeg 8048, 9000, Text, IEData
 %else
-        SetupRTSeg 7987, 9000, Text, IEData
+        SetupRTSeg 8016, 9000, Text, IEData
 %endif
 segment IText
         SetupSeg 0000, 000, IText, Text

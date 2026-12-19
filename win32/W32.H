@@ -105,9 +105,9 @@ static __inline__ int dpmi_rm21(RmRegs *rm)
 
 /*
  * DPMI 0900h disables virtual interrupts and returns the old
- * IF in bit 0 of AL; 0900h + state sets it back. POPF is not
- * used: a DPMI client may not change IF with it (the host
- * keeps a virtual flag).
+ * IF in bit 0 of AL; 0901h re-enables them when st != 0
+ * (already off when 0). POPF is not used: a DPMI client may
+ * not change IF with it (the host keeps a virtual flag).
  */
 static __inline__ int w32_ints_off(void)
 {
@@ -121,10 +121,12 @@ static __inline__ int w32_ints_off(void)
 
 static __inline__ void w32_ints_back(int st)
 {
-    int ax = 0x900 + st;
+    if (st) {
+        int ax = 0x901;
 
-    __asm__ __volatile__("int $0x31" : "+a"(ax) : : "memory",
-                         "cc");
+        __asm__ __volatile__("int $0x31" : "+a"(ax) :
+                             : "memory", "cc");
+    }
 }
 
 /*

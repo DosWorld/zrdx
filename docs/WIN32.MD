@@ -239,15 +239,23 @@ Implementation notes for the auxiliary DLLs:
   `05h` (`#BR` -> `0xC000008C`), `06h` (`#UD` -> `0xC000001D`),
   `0Ch` (`#SS` -> `0xC00000FD`), `0Dh` (`#GP` -> `0xC0000005`),
   `0Eh` (`#PF` -> `0xC0000005`), `10h` (`#MF`) and `11h`
-  (`#AC` -> `0x80000002`). Vector `10h` never arrives:
-  `CR0.NE` is 0 and the host treats 10h-1Fh as interrupts. x87
-  errors use exception `07h` (below).
-- **x87 errors** (`K32EXA.ASM`, `K32EXC.C`): `CR0.NE` is 0, so an
-  unmasked x87 error is IRQ 13 (slave PIC base from `0400h` plus
-  5, hooked with `0205h`, restored at exit). That handler runs on
-  the host stack and does not know the client address: it writes
-  0 to port `F0h`, sends EOI to `A0h` and `20h`, sets `CR0.MP`
-  and `TS` (the earlier values are kept) and returns; the x87
+  (`#AC` -> `0x80000002`). Under ZRDX, `CR0.NE` stays 0 and
+  vectors 10h-1Fh are interrupts, so x87 errors use exception
+  `07h` (below); under hosts that allow `CR0.NE` (such as
+  HDPMI32), `#MF` arrives directly on vector `10h`.
+- **x87 errors** (`K32EXA.ASM`, `K32EXC.C`): when `EXC_MF`
+  (vector `10h`) is hooked, `x87_hook` first probes `CR0.NE`
+  under a temporary #GP handler (FPU present, `CR0.EM`/`TS`
+  clear). If `CR0.NE` is already set or sticks when set (e.g.
+  under HDPMI32, which clears `CR0.TS` on mode switches), x87
+  errors arrive directly as `#MF` (exception `10h`), and
+  `x87_unhook` clears `CR0.NE` on exit if KERNEL32 set it.
+  Otherwise `CR0.NE` is 0 and an unmasked x87 error arrives as
+  IRQ 13 (slave PIC base from `0400h` plus 5, hooked with
+  `0205h`, restored at exit). That handler runs on the host
+  stack and does not know the client address: it writes 0 to
+  port `F0h`, sends EOI to `A0h` and `20h`, sets `CR0.MP` and
+  `TS` (the earlier values are kept) and returns; the x87
   status is not cleared. The next x87 instruction gives exception
   7 at the right address. Slot 7 of the stubs looks at the flag
   set by the IRQ handler: not set, the old exception 7 handler
@@ -278,17 +286,20 @@ Implementation notes for the auxiliary DLLs:
   this also releases the busy latch of QEMU), so the next program
   does not see the error. Limits: while armed, any SSE or x87
   instruction of the program (and of its interrupt handlers) gets
-  the error; a program killed by the host leaves MP/TS set; a
-  child started by `system()` while armed shares the FPU. SSE
-  errors (`CR4.OSXMMEXCPT` 0) still end as `0xC000001D`.
+  the error; under a foreign DPMI host a killed program may leave
+  TS set (ZRDX clears CR0.TS on client exit); a child started by
+  `system()` while armed shares the FPU. SSE errors
+  (`CR4.OSXMMEXCPT` 0) still end as `0xC000001D`.
 - **`IsProcessorFeaturePresent`** (`K32PROC.C`): CPUID based
   (`w32_cpuid`, FALSE without CPUID and for unknown numbers):
   `PF_COMPARE_EXCHANGE_DOUBLE` 2, MMX 3, SSE 6, 3DNow! 7, RDTSC
-  8, SSE2 10, SSE3 13, CX16 14, XSAVE 17, SSSE3 36, SSE4.1 37,
-  SSE4.2 38, AVX 39, AVX2 40. SSE bits also need `w32_exmode` bit
-  0 (the host enabled `OSFXSR`), AVX, AVX2 and XSAVE bit 1 (AVX
-  state enabled). `GetSystemInfo` still reports level 5 whatever
-  the CPU is.
+  8, SSE2 10, SSE3 13, XSAVE 17, SSSE3 36, SSE4.1 37, SSE4.2 38,
+  AVX 39, AVX2 40 (`PF_COMPARE_EXCHANGE128` 14 returns FALSE in
+  32-bit mode). SSE bits also need `w32_exmode` bit 0 (the host
+  enabled `OSFXSR`), AVX, AVX2 and XSAVE bit 1 (AVX state
+  enabled). `GetSystemInfo` reports the CPU level, type
+  (`386`/`486`/`586`) and revision from CPUID (or `EFLAGS.AC`
+  without CPUID).
 - **`stub-pmx.exe` vs `zrdxdpmi.exe` exception stack frame**:
   whereas `zrdxdpmi.exe` delivers CPU exceptions on a separate
   locked stack, `stub-pmx.exe` pushes the 32-byte DPMI exception
@@ -493,8 +504,10 @@ Implemented in `win32/K32TIME.C`:
 - **`QueryPerformanceCounter`** reads the BDA tick counter
   (`0040:006Ch`, with midnight rollover tracking) alongside an
   atomic 8254 Read-Back command (`0xC2` on `port 43h`, reading
-  status and 16-bit counter on `port 40h`), supporting both Mode
-  3 square wave (`OUT` bit 7 distinguishes first vs second
+  status and 16-bit counter on `port 40h` with virtual interrupts
+  disabled via DPMI `0900h`, preserving IF under IOPL-0 hosts),
+  supporting both Mode 3 square wave (`OUT` bit 7 distinguishes
+  first vs second
   half-cycle) and Mode 2 rate generator. Rollover skew between
   BDA and PIT reads is reconciled and clamped to a static
   monotonic 64-bit floor so readings never step backward across
@@ -588,7 +601,7 @@ Implemented in `win32/K32TIME.C`:
   `-march=i386 -fno-math-errno -D__USE_MINGW_ANSI_STDIO=0
   -Wl,--dynamicbase` and `src/crt386.c` as the startup code (the
   stock MinGW startup has `LOCK CMPXCHG`, a 486 instruction, and
-  programs built with it need a 486). `tests/build/CPUCHK.PY`
+  programs built with it need a 486). `tests/chk/CPUCHK.PY`
   finds every instruction newer than a 386 in the tools and the
   DLLs; only the `K32EXA.ASM` code behind the CPUID test is
   allowed.

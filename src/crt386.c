@@ -23,7 +23,8 @@ start386(void)
 
     __set_app_type(1);          /* _CONSOLE_APP */
     _fpreset();
-    __getmainargs(&argc, &argv, &envp, 0, &info);
+    if (__getmainargs(&argc, &argv, &envp, 0, &info) != 0)
+        exit(255);
     exit(main(argc, argv, envp));
 }
 

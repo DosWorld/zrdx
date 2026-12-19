@@ -18,10 +18,16 @@ extern void *__stdcall GetProcAddress(void *, const char *);
 typedef long (__stdcall *fn1)(long *);
 typedef long (__stdcall *fn2)(long *, long);
 typedef long (__stdcall *fn3)(long *, long, long);
+typedef unsigned long (__stdcall *fn0)(void);
+typedef int (__stdcall *fnq)(unsigned long *);
+typedef void (__stdcall *fns)(void *);
 
 static fn1 InterlockedIncrement, InterlockedDecrement;
 static fn2 InterlockedExchange, InterlockedExchangeAdd;
 static fn3 InterlockedCompareExchange;
+static fn0 pGetTickCount;
+static fnq pQueryPerformanceCounter;
+static fns pGetSystemInfo;
 
 #define MAXL 0x7FFFFFFFL
 #define MINL (-MAXL - 1)
@@ -46,6 +52,7 @@ static int dpmi(int ax)
 static int pass(int s)
 {
     long v = 5, *p = &v;
+    unsigned long q[2];
     int bad = 0;
 
     dpmi(IF_OFF + s);
@@ -77,7 +84,42 @@ static int pass(int s)
     CHECK(InterlockedCompareExchange(p, MINL, 1) == 1 &&
           v == MINL);
     CHECK(dpmi(IF_GET) == s);
+    pGetTickCount();
+    CHECK(dpmi(IF_GET) == s);
+    CHECK(pQueryPerformanceCounter(q));
+    CHECK(dpmi(IF_GET) == s);
     dpmi(IF_ON);
+    return bad;
+}
+
+static int has_ac(void)
+{
+    unsigned long a, b;
+
+    __asm__ __volatile__("pushfl\n\t popl %0\n\t"
+                         "movl %0, %1\n\t"
+                         "xorl $0x40000, %0\n\t"
+                         "pushl %0\n\t popfl\n\t"
+                         "pushfl\n\t popl %0\n\t"
+                         "pushl %1\n\t popfl\n\t"
+                         "xorl %1, %0"
+                         : "=&r"(a), "=&r"(b));
+    return (a & 0x40000UL) != 0;
+}
+
+static int check_sysinfo(void)
+{
+    unsigned long sys[9], type, level;
+    int bad = 0, ac = has_ac();
+
+    sys[6] = 0;
+    sys[8] = 0;
+    pGetSystemInfo(0);
+    pGetSystemInfo(sys);
+    type = sys[6];
+    level = sys[8] & 0xFFFFUL;
+    CHECK(ac ? (level >= 4 && (type == 486 || type == 586))
+             : (level == 3 && type == 386));
     return bad;
 }
 
@@ -96,15 +138,22 @@ int main(void)
                              "InterlockedExchangeAdd");
     InterlockedCompareExchange = (fn3)GetProcAddress(k,
                                  "InterlockedCompareExchange");
+    pGetTickCount = (fn0)GetProcAddress(k, "GetTickCount");
+    pQueryPerformanceCounter = (fnq)GetProcAddress(k,
+                               "QueryPerformanceCounter");
+    pGetSystemInfo = (fns)GetProcAddress(k, "GetSystemInfo");
     if (!InterlockedIncrement || !InterlockedDecrement ||
         !InterlockedExchange || !InterlockedExchangeAdd ||
-        !InterlockedCompareExchange) {
+        !InterlockedCompareExchange || !pGetTickCount ||
+        !pQueryPerformanceCounter || !pGetSystemInfo) {
         puts("TI386: fail 0");
         return 1;
     }
     bad = pass(0);
     if (bad == 0)
         bad = pass(1);
+    if (bad == 0)
+        bad = check_sysinfo();
     if (bad == 0) {
         puts("TI386: ok");
         return 0;

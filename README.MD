@@ -220,7 +220,7 @@ APPDIR\
   ENGINE.DL        :: optional DOS/DPMI backend (used on DOS before ENGINE.DLL)
 ```
 
-A program built with the stock MinGW startup code needs a 486 or better: that code has `LOCK CMPXCHG`, a 486 instruction, even with `-march=i386`. To run on a 386, use the startup file `src/crt386.c` (C only; it replaces the MinGW startup code, and `zbind`, `zconf` and `aligner` use it) and keep the rest of the program to 386 instructions (`python tests/build/CPUCHK.PY APP.EXE` checks it):
+A program built with the stock MinGW startup code needs a 486 or better: that code has `LOCK CMPXCHG`, a 486 instruction, even with `-march=i386`. To run on a 386, use the startup file `src/crt386.c` (C only; it replaces the MinGW startup code, and `zbind`, `zconf` and `aligner` use it) and keep the rest of the program to 386 instructions (`python tests/chk/CPUCHK.PY APP.EXE` checks it):
 
 ```bat
 i686-w64-mingw32-gcc -O2 -march=i386 -fno-math-errno ^
@@ -399,14 +399,14 @@ All variables, the native host, QEMU qualification, installation and reports:
 | `tests/win32/` | the Win32 layer: console programs built by Open Watcom for KERNEL32, USER32, MSVCRT, UCRTBASE and the others |
 | `tests/win32/TESTWFS.PY` | Wide-path (`*W`) filesystem/CRT APIs, LFN `GetModuleFileNameA`, `FileTimeToDosDateTime`, `GetDiskFreeSpaceExA`, `_wgetenv`, `system`/`_wsystem`, and PIT `QueryPerformanceCounter`/`GetTickCount` resolution and monotonicity |
 | `tests/win32/TESTTMP.PY` | temporary files, `zrdxdpmi` under `wmake` and under a resident HDPMI32, faulting clients, the EXEC stack guard |
-| `tests/win32/TEST386.PY` | the tools and `Interlocked*` on DOSBox-X `cputype=386` and pentium; `tests/build/CPUCHK.PY` finds instructions newer than a 386 in the tools and DLLs |
+| `tests/win32/TEST386.PY` | the tools and `Interlocked*` on DOSBox-X `cputype=386` and pentium; `tests/chk/CPUCHK.PY` finds instructions newer than a 386 in the tools and DLLs |
 | `tests/win32/TESTSIM.PY` | SSE and AVX: CPUID against what really runs, XMM / YMM / x87 state across DOS calls and exceptions, on QEMU CPUs from 486 to EPYC and on DOSBox-X |
 | `tests/win32/TESTFPU.PY` | CRn and HLT in a client, PAE before the start, `IsProcessorFeaturePresent` against CPUID, x87 errors as SEH exceptions and `SIGFPE`, on QEMU CPUs, HDPMI32 and DOSBox-X |
 | `tests/pe/LACK.PY` | PE programs on hosts that lack a DPMI function (QEMU; `CHECK.PY --qemu PATH` runs it) |
 | `tests/dl/TESTDL.PY` | `.DL` -> `.DLL` lookup priority, split `MZ`+`PE32` dual Win32/DOS executables, UPX `--strip-relocs=0`, `stub-pmx` CPU exception SEH + `.DL` detach, `GetCommandLine` path quoting, and `MODULE.DLL!symbol` import diagnostics |
 | `tests/setup/ZRDXCONF.PY` | `zconf` settings trailer creation, option round-trips, and error handling |
-| `tests/build/IMPCHK.PY`, `CPUCHK.PY` | imports of the tools; no instruction newer than a 386 in the tools and DLLs |
-| `tests/build/MKCHECK.PY`, `DOCCHECK.PY` | Makefile `%include` dependency audit; documentation links, export counts and the 65-column line limit |
+| `tests/chk/IMPCHK.PY`, `CPUCHK.PY` | imports of the tools; no instruction newer than a 386 in the tools and DLLs |
+| `tests/chk/MKCHECK.PY`, `DOCCHECK.PY` | Makefile `%include` dependency audit; documentation links, export counts and the 65-column line limit |
 | `tests/swap/` | the SWAP build, RAW and XMS on QEMU (`SWAPRUN.PY`) |
 | `tests/clip/` | clipboard mock |
 | `tests/mem/` | `malloc` size comparison with DOS/4GW and CauseWay |

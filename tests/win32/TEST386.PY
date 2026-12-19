@@ -96,8 +96,11 @@ def stage(w, bindir, srcdir, prog):
     for name in BINS:
         shutil.copy2(bindir / name, w / name)
     for dos, rel in FORMS.items():
-        if (srcdir / rel).is_file():
-            shutil.copy2(srcdir / rel, w / dos)
+        src = srcdir / rel
+        if not src.is_file():
+            raise FileNotFoundError("missing tool form: "
+                                    + str(src))
+        shutil.copy2(src, w / dos)
     shutil.copy2(prog, w / "TI386.EXE")
 
 

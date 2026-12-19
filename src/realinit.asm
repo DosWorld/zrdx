@@ -1205,7 +1205,16 @@ InitRXV:
         mov ax, si
         mov cx, 256 * 2
         rep fs movsw
-        mov cx, (OffLastInit - OffSavedRealVectors) / 2
+        ; zero only LDTFree..FirstZeroInit; CriticalInitVCPI
+        ; zeroes FirstZeroInit..LastInit in the shifted segment
+%if (ROffSavedRealVectors + 1024) != ROffLDTFree
+%error SavedRealVectors must precede LDTFree
+%endif
+%if (ROffFirstZeroInit + PSP) > 10000h \
+        || ((OffFirstZeroInit - OffLDTFree) & 1) != 0
+%error InitRXV zeroing wraps past 64 KB
+%endif
+        mov cx, (OffFirstZeroInit - OffLDTFree) / 2
         rep stosw
 PatchPoint7:
         ; this code may by replaced with "mov eax,"

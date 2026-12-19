@@ -56,8 +56,13 @@ extern void __cdecl w32_resume(Context *ctx);
 extern int __cdecl w32_cpumode(void);
 extern int __cdecl w32_x87probe(void);
 extern void w32_gpbad(void);
+extern void __cdecl w32_fpinit(void);
+extern void w32_nmbad(void);
 extern void w32_x87irq(void);
 extern void __cdecl w32_x87clr(void);
+extern int __cdecl w32_x87ne(void);
+extern void __cdecl w32_x87neclr(void);
+extern void w32_nebad(void);
 extern volatile BYTE w32_x87pend;
 extern WORD w32_x87ds;
 extern struct X87Old {
@@ -106,6 +111,7 @@ static DWORD oldhandle;
 static int hooked;
 static DWORD irqvec;
 static Handler oldirq;
+static int x87ne, mf_ok;
 
 /* DPMI vector calls: ax 2/3 exception, 4/5 interrupt */
 static void getvec(DWORD ax, DWORD n, Handler *h)
@@ -120,7 +126,7 @@ static void getvec(DWORD ax, DWORD n, Handler *h)
     h->off = r.edx;
 }
 
-static void setvec(DWORD ax, DWORD n, DWORD sel, DWORD off)
+static int setvec(DWORD ax, DWORD n, DWORD sel, DWORD off)
 {
     struct dregs r;
 
@@ -130,15 +136,29 @@ static void setvec(DWORD ax, DWORD n, DWORD sel, DWORD off)
     r.ecx = sel;
     r.edx = off;
     dpmi31(&r);
+    return !r.cf;
 }
 
 /* hooks exception n; the old handler goes to *old if given */
-static void exchandler(DWORD n, DWORD sel, DWORD off,
-                       Handler *old)
+static int exchandler(DWORD n, DWORD sel, DWORD off,
+                      Handler *old)
 {
     if (old)
         getvec(0x0202, n, old);
-    setvec(0x0203, n, sel, off);
+    return setvec(0x0203, n, sel, off);
+}
+
+/*
+ * Sets the Win32 x87 control word (53-bit precision, masked)
+ * under a temporary #NM handler in case CR0.EM is set.
+ */
+static void init_fpu(void)
+{
+    Handler h;
+
+    exchandler(EXC_NM, get_cs(), (DWORD)w32_nmbad, &h);
+    w32_fpinit();
+    exchandler(EXC_NM, h.sel, h.off, NULL);
 }
 
 /*
@@ -155,10 +175,10 @@ static void probe_cpu(void)
 }
 
 /*
- * x87 errors as exception 7 (K32EXA.ASM): IRQ 13 (slave PIC
- * base + 5) arms CR0.MP and TS. Not hooked without an FPU or
- * when the host refuses MOV CR0 (probed under a temporary #GP
- * handler).
+ * x87 errors: prefer CR0.NE + #MF (exception 16) when EXC_MF
+ * is hooked and CR0.NE sticks; else fall back to IRQ 13
+ * (slave PIC base + 5) arming CR0.MP and TS for #NM (7).
+ * Probes run under a temporary #GP handler.
  */
 static void x87_hook(void)
 {
@@ -166,6 +186,14 @@ static void x87_hook(void)
     struct dregs r;
     int ok;
 
+    x87ne = 0;
+    if (mf_ok) {
+        exchandler(EXC_GP, get_cs(), (DWORD)w32_nebad, &h);
+        x87ne = w32_x87ne();
+        exchandler(EXC_GP, h.sel, h.off, NULL);
+        if (x87ne)
+            return;
+    }
     exchandler(EXC_GP, get_cs(), (DWORD)w32_gpbad, &h);
     ok = w32_x87probe();
     exchandler(EXC_GP, h.sel, h.off, NULL);
@@ -197,10 +225,17 @@ static void clear_flags(void)
     __asm__ __volatile__("frstor %0" : : "m"(env));
 }
 
-/* IRQ 13 and exception 7 as before; an armed MP/TS is cleared
-   and the error flags too (the next program must not get it) */
+/* Restores CR0.NE or IRQ 13 / #NM and clears x87 error flags
+   (so the next program does not inherit a pending error). */
 static void x87_unhook(void)
 {
+    if (x87ne) {
+        clear_flags();
+        if (x87ne == 2)
+            w32_x87neclr();
+        x87ne = 0;
+        return;
+    }
     if (!irqvec)
         return;
     setvec(0x0205, irqvec, oldirq.sel, oldirq.off);
@@ -404,17 +439,24 @@ int WINAPI UnhandledExceptionFilter(void *info)
 void w32_excinit(void)
 {
     DWORD n;
+    int r;
 
+    init_fpu();
     oldh = w32_pages(EXC_COUNT * sizeof(Handler),
                      &oldhandle);
     if (oldh == NULL)
         return;
     hooked = 1;
     probe_cpu();
+    mf_ok = 0;
     for (n = 0; n < EXC_COUNT; n++)
-        if (codes[n])
-            exchandler(n, get_cs(),
-                       (DWORD)w32_excstubs + 16 * n, &oldh[n]);
+        if (codes[n]) {
+            r = exchandler(n, get_cs(),
+                           (DWORD)w32_excstubs + 16 * n,
+                           &oldh[n]);
+            if (n == EXC_MF)
+                mf_ok = r;
+        }
     x87_hook();
 }
 

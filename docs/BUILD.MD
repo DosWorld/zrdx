@@ -220,7 +220,7 @@ not trap private-stack reads in KST16/32; QEMU supplies these
 CPU-fault checks. The earlier host passed NEST16/32 on normal,
 auto and dynamic. Current tasks 106-110 qualification uses QEMU
 for all 55 cases on RAW/XMS/VCPI, plus 17 bound cases per backend
-and the 99-result DOSBox packed-loader suite. See D09ABI.MD and
+and the 95-result DOSBox packed-loader suite. See D09ABI.MD and
 the qualification runners in tests/dpmi/. The earlier 39-case
 DOSBox subset is historical, not a current full-suite
 qualification. Current required CPU-fault evidence comes from
@@ -239,9 +239,9 @@ Win32 + DOS PE32 program each (386 or better). Bootstrap order:
    `ZCONF0.EXE` and `ALIGN0.EXE` with `-march=i386` and the own
    startup file `src/crt386.c` (the MinGW startup code has
    `LOCK CMPXCHG`, a 486 instruction). Imports: KERNEL32 and
-   MSVCRT only, checked by `tests/build/IMPCHK.PY`; no
+   MSVCRT only, checked by `tests/chk/IMPCHK.PY`; no
    instruction newer than a 386, checked by
-   `tests/build/CPUCHK.PY`.
+   `tests/chk/CPUCHK.PY`.
 2. `wmake all` (DOS, in `src`) builds `zrdxdpmi.exe`, the
    UPX-packed stubs and the UPX-packed tool copies, and copies
    `KERNEL32.DL` and `MSVCRT.DL` from `..\bin` into `src`
@@ -332,8 +332,8 @@ python3 tests/win32/TESTFPU.PY
 python3 tests/dl/TESTDL.PY
 unset ZRDX_TREE
 python3 tests/mz/ALIGN.PY
-python3 tests/build/DOCCHECK.PY
-python3 tests/build/MKCHECK.PY
+python3 tests/chk/DOCCHECK.PY
+python3 tests/chk/MKCHECK.PY
 ```
 
 Every command must exit with status 0. ZRDX_TREE makes the five
@@ -377,7 +377,7 @@ documents point to the root README.MD):
 Then rebuild, run CHECK.PY and MATRIX.PY and install the tools
 whose bytes changed (see "Installation and use"). Check that no
 other place has it: `grep -rn "OSE" .` or
-`python3 tests/build/DOCCHECK.PY` (the older 0.51OSE in
+`python3 tests/chk/DOCCHECK.PY` (the older 0.51OSE in
 history.txt and README.MD is history).
 
 ## Installation and use
@@ -479,16 +479,16 @@ fallback).
 - tests/setup/ZRDXCONF.PY -- tests zconf.c (host cc) and, on
   Windows, bin/zconf.exe: configuration trailer creation and
   option updates.
-- tests/build/IMPCHK.PY -- every import of bin/zbind.exe and
+- tests/chk/IMPCHK.PY -- every import of bin/zbind.exe and
   zconf.exe (or the given files) is exported by bin/KERNEL32.DL
   / MSVCRT.DL.
-- tests/build/CPUCHK.PY -- no instruction newer than a 386 in
+- tests/chk/CPUCHK.PY -- no instruction newer than a 386 in
   the given PE files (CHECK.PY: ZBIND0, ZCONF0, ALIGN0 and all
   DLLs); i686-w64-mingw32-objdump decodes the code sections and
   a "(bad)" fails; the CPUID-guarded code of K32EXA.ASM is
   listed with exact counts. Old bin/KERNEL32.DL fails it.
 - tests/win32/TEST386.PY -- see "Full test set".
-- tests/build/MKCHECK.PY and tests/build/DOCCHECK.PY -- host-only
+- tests/chk/MKCHECK.PY and tests/chk/DOCCHECK.PY -- host-only
   checks for `src/makefile` `%include` dependencies and
   documentation/link/export consistency; DOCCHECK also finds
   lines over 65 columns in all text files.
@@ -627,7 +627,7 @@ python3 tests/dpmi/SIZES.PY --work /tmp/ZRSIZE \
 
 QCHECK counts include HOST: native RAW/XMS have 58 cases (55 plus
 discovery and two auxiliaries); native VCPI has 56. Each bound
-campaign has 18 (17 plus discovery). The ordinary campaign has 99
+campaign has 18 (17 plus discovery). The ordinary campaign has 95
 successful results, including two LFN passes. Build-only results
 never count as passing gates. See the qualification-record
 section above before recording a new release. Do not replace
@@ -677,11 +677,10 @@ with an LFN driver) on RAW and XMS, for bound programs and
 for the native host. A full cycle takes over ten minutes.
 The swap file lives in the directory named by TEMP (else
 TMP, else the current one); long names need an LFN driver.
-SWAP-only ceilings: Text 10459 (native 18160), Text16 928
-(native 1280), IText16 2176 (native 1520), Data 400, packed
-stubs 16384. A SWAP build does not change ordinary builds.
-The SWAP PE host IText16 budget (2800) is a hard limit: 2810 or
-more hangs the first aligner run (cause not found).
+SWAP-only ceilings: Text 10496 (native 18192), Text16 928
+(native 1280), IText16 2176 (native 1520, PE host 2864), Data
+400, packed stubs 16384. A SWAP build does not change ordinary
+builds.
 
 SWAPRUN.PY --fail builds a tree with SWAPFAIL as well and runs
 SWAPW (write error) and SWAPR (read error) on RAW
@@ -715,7 +714,7 @@ option leaves the file unchanged.
 - `python win32\BUILD.PY [-o OUTDIR] [--trace]`
   (`win32\BUILD.BAT` calls it) builds the 8 DLLs on the host with
   MinGW-w64 (`i686-w64-mingw32-gcc`:
-  `-std=gnu89 -O2 -march=i586 -ffreestanding`,
+  `-std=gnu89 -O2 -march=i386 -mtune=i586 -ffreestanding`,
   `-shared -nostdlib -Wl,--dynamicbase`, `-lgcc`) and NASM
   `-f win32`, into OUTDIR (default `win32\`) as `*.DL`:
   `KERNEL32.DLL` (173 exports), `MSVCRT.DLL` (372 exports),

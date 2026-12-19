@@ -1,4 +1,26 @@
-Version 0.54OSE
+Version 0.54OSE
+- KERNEL32 prefers native CR0.NE (#MF, exception 16) for x87
+  errors when the DPMI host allows it (fixing lost x87 errors
+  under HDPMI32, which clears CR0.TS on PM/RM switches) and
+  falls back to IRQ 13 + #NM otherwise; fixed VENDOR Text
+  segment budgets in src/segdefs.asm.
+- KERNEL32 & crt386 hardening: GetSystemInfo reports real CPU
+  level/type/revision (386/486/586+), IsProcessorFeaturePresent
+  returns FALSE for 64-bit PF_COMPARE_EXCHANGE128 (14),
+  w32_fpinit runs under a temporary #NM guard, w32_cpumode
+  avoids #UD loops on XGETBV, w32_x87probe verifies CR0.MP|TS
+  writes, crt386 checks __getmainargs() return status, and
+  InterlockedIncrement/Decrement avoid signed overflow.
+- Fixed InitRXV 1024-byte zeroing overshoot in src/realinit.asm
+  that wrapped past 64 KB and overwrote the PSP in SWAP PE host
+  builds (IText16 > 2800); added compile-time %error guards and
+  raised the SWAP PE host IText16 budget to 2864.
+- Hardened Exception0DHandler (zero #GP error code, opcode-first
+  decode preventing ring-0 #PF at unmapped page boundaries, and
+  OffException0DFlag recovery), cleared CR0.TS on native client
+  exit, guarded X87OFF in w32_resume and PIT read-back in
+  K32TIME.C with DPMI 0900h virtual IF save/restore, and
+  refreshed all 8 386-clean *.DL libraries in bin/.
 - Unmasked x87 errors reach SEH as C000008D..C0000093 (invalid,
   stack check, denormal, zero divide, overflow, underflow,
   inexact) through IRQ 13 and exception 7 (docs/WIN32.MD; test

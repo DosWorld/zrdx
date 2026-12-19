@@ -6,7 +6,7 @@ tests/dpmi/ record normative expectations, bounded
 failure/nesting stress, the stable build-identity repair, and 29
 bytes of native Text saved. Current qualification gates pass 55
 native and 17 bound API cases on each RAW/XMS/VCPI backend, plus
-99 legacy results and 11 tooling tests. Matched five-path QEMU
+95 legacy results and 11 tooling tests. Matched five-path QEMU
 icount timing medians are unchanged. This package adds no
 independent-environment or external-provider qualification.
 
@@ -137,10 +137,14 @@ from/to CRn with any register but ESP: CR0, CR2 and CR4 can
 be read; CR0 writes change MP/EM/TS only (OffPMCR0 follows); CR4
 writes are accepted without effect (the host owns OSFXSR and
 OSXSAVE); CR3, and CR4 on a CPU whose CPUID bits
-(CPUFlags) show none of its features, end in #GP. It checks EIP
-against the CS limit (a 3-byte MOV at the very end is fine),
-keeps all registers and flags, and does not know prefixes (66h
-before MOV CRn is #GP). Every RAW and XMS switch to protected
+(CPUFlags) show none of its features, end in #GP. It requires a
+zero #GP error code, checks EIP against the CS limit and decodes
+opcode bytes [esi] and [esi+1] before reading [esi+2] (avoiding
+ring-0 #PF at an unmapped page boundary), restores
+OffException0DFlag on nested #GP, keeps all registers and flags,
+and does not know prefixes (66h before MOV CRn is #GP).
+NativeClientExit clears CR0.TS in OffPMCR0 so a killed client
+cannot leave TS set. Every RAW and XMS switch to protected
 mode clears CR4.PAE, SMEP and SMAP first (RawSwitcherToPM in
 realhand.asm, if CPUID shows PAE; VCPI: the server owns CR4).
 
@@ -202,10 +206,10 @@ state in exceptions (docs/WIN32.MD).
 
 Size budgets are verified by tests/dpmi/SIZES.PY from measured
 listings and MZ artifacts. All fixed resource limits are
-unchanged. The native host budgets keep headroom: Text 15696,
-Text16 1200, IText16 1392 (SWAP 18160/1280/1520; PE host IText16
-2688, SWAP 2800); ordinary Text is 7987, Text16 880. The native
-MZ file is 19248 bytes. Default packed bound stubs
+unchanged. The native host budgets keep headroom: Text 15712,
+Text16 1200, IText16 1392 (SWAP 18192/1280/1520; PE host IText16
+2688, SWAP 2864); ordinary Text is 8016, Text16 880. The native
+MZ file is 19376 bytes. Default packed bound stubs
 (`stub-le.exe`, `stub-pe.exe`, `stub-rdf.exe`) are 14848 bytes,
 `stub-pmx.exe` (PE + DLL service) is 19456 bytes, and unpacked
 forms remain 29184 bytes.

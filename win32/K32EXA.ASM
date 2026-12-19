@@ -22,6 +22,8 @@ section .text
 global _w32_excstubs, _w32_resume, _w32_cpumode, _w32_fxbad
 global _w32_cpuid, _w32_x87irq, _w32_x87probe, _w32_gpbad
 global _w32_x87clr, _w32_x87ds, _w32_x87pend, _w32_x87old
+global _w32_fpinit, _w32_nmbad
+global _w32_x87ne, _w32_x87neclr, _w32_nebad
 extern _w32_dispatch, _w32_exmode
 
 ; stub n is at _w32_excstubs + 16 * n
@@ -255,9 +257,6 @@ _w32_cpumode:
         push eax
         db 0Fh, 0AEh, 1Ch, 24h          ;stmxcsr [esp]
         inc esi
-.fail:
-        test esi, esi
-        jz .done
         and edi, 18000000h              ;OSXSAVE and AVX
         cmp edi, 18000000h
         jne .done
@@ -276,9 +275,9 @@ _w32_cpumode:
         pop ebx
         ret
 
-; #UD handler of the probe: continue at .fail
+; #UD handler of the probe: continue at .done
 _w32_fxbad:
-        mov dword [esp + 12], _w32_cpumode.fail
+        mov dword [esp + 12], _w32_cpumode.done
         retf
 
 ; int __cdecl w32_cpuid(DWORD leaf, DWORD sub, DWORD *r): 0
@@ -344,15 +343,15 @@ _w32_x87irq:
         mov al, 20h
         out 0A0h, al                    ;EOI: slave, master
         out 20h, al
-        cmp byte [_w32_x87pend], 0
-        jne .armed
         mov eax, cr0
+        cmp byte [_w32_x87pend], 0
+        jne .rearm
         mov [_w32_x87cr0], al
         and byte [_w32_x87cr0], 0Ah
+        mov byte [_w32_x87pend], 1
+.rearm:
         or al, 0Ah
         mov cr0, eax
-        mov byte [_w32_x87pend], 1
-.armed:
         pop ds
         pop eax
         iretd
@@ -382,7 +381,15 @@ _w32_x87probe:
         mov eax, cr0
         test al, 0Ch
         jnz .fail
+        mov ecx, eax
+        or al, 0Ah
         mov cr0, eax
+        mov eax, cr0
+        xchg eax, ecx
+        mov cr0, eax
+        and cl, 0Ah
+        cmp cl, 0Ah
+        jne .fail
         push edx
         fnstcw [esp]
         pop eax
@@ -398,3 +405,57 @@ _w32_x87probe:
 _w32_gpbad:
         mov dword [esp + 12], _w32_x87probe.fail
         retf
+
+; void __cdecl w32_fpinit(void): Win32 x87 control word
+; (027Fh), runs under the #NM handler _w32_nmbad.
+_w32_fpinit:
+        push dword 027Fh
+        fninit
+        fldcw [esp]
+.done:
+        pop eax
+        ret
+
+; #NM handler of the FPU init: continue at .done
+_w32_nmbad:
+        mov dword [esp + 12], _w32_fpinit.done
+        retf
+
+; int __cdecl w32_x87ne(void): 1 if CR0.NE is already set,
+; 2 if we set CR0.NE (FPU present, CR0.EM/TS clear, CR0.NE
+; sticks), 0 otherwise. Runs under #GP handler _w32_nebad.
+_w32_x87ne:
+        xor edx, edx
+        mov eax, cr0
+        test al, 0Ch
+        jnz .fail
+        push edx
+        fnstcw [esp]
+        pop ecx
+        test cx, cx                     ;0 = no FPU
+        jz .fail
+        test al, 20h
+        jnz .have
+        or al, 20h
+        mov cr0, eax
+        mov eax, cr0
+        test al, 20h
+        jz .fail
+        inc edx
+.have:
+        inc edx
+.fail:
+        mov eax, edx
+        ret
+
+; #GP handler of CR0.NE probe: continue at .fail
+_w32_nebad:
+        mov dword [esp + 12], _w32_x87ne.fail
+        retf
+
+; void __cdecl w32_x87neclr(void): clears CR0.NE (eax)
+_w32_x87neclr:
+        mov eax, cr0
+        and al, ~20h
+        mov cr0, eax
+        ret

@@ -317,14 +317,14 @@ L098:
         ; test [esp+F].IFrCS, 2         ;exception from
         ; kernel(CPL < 2)?
         ;jz   @@ExceptionWithCodeH
-        cmp dword [esp + 4], 0
-        jnz .plain
         shr byte [ss:OffException0DFlag], 1
         _ifnot jc
-          mov byte [ss:OffException0DFlag], 1
           mov esp, [ss:OffException0DStack]
-.plain:   jmp ExceptionWithCodeH@84
+.plain:   mov byte [ss:OffException0DFlag], 1
+          jmp ExceptionWithCodeH@84
         _endif
+        cmp dword [esp + 4], 0
+        jne .plain
         mov [ss:OffException0DStack], esp
         pushad
         push ds
@@ -839,10 +839,8 @@ SwitcherToVM:
 %endif
         retf
 
-        ; Interrupts are disabled on entry. MOV DR uses a
-        ; stack-local
-        ; instruction, following the existing MOV CR emulation
-        ; convention.
+        ; Interrupts are disabled on entry. MOV DR uses the
+        ; DebugMoves table below.
 DebugService:
         pushad
         mov edi, [OffDebugUsed]

@@ -26,6 +26,7 @@ static DWORD nlog;
 
 static void __stdcall tls_cb(void *h, DWORD reason, void *rsv)
 {
+    (void)h; (void)rsv;
     log[nlog++] = 0x100 + reason;
     if (reason == 0)
         dos_print("TLSD cb detach\r\n$");
@@ -43,10 +44,11 @@ static struct {
 
 int __stdcall DllEntry(void *h, DWORD reason, void *rsv)
 {
+    (void)h; (void)rsv;
     log[nlog++] = reason;
     if (reason == 0)
         dos_print("TLSD main detach\r\n$");
-    return 1;
+    return dir.mark[0] != 0;
 }
 
 char *__stdcall TlsData(void)

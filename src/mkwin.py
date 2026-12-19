@@ -221,7 +221,7 @@ def main():
             shutil.copy2(SRC / src_rel, BIN / dst_name)
         if "keep" not in sys.argv[1:]:
             for pat in ("*.obj", "*.err", "*.map", "*.exe",
-                        "binder/*.exe"):
+                        "*.dl", "binder/*.exe"):
                 for p in SRC.glob(pat):
                     p.unlink(missing_ok=True)
     print("Build and install OK")

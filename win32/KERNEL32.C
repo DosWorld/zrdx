@@ -395,21 +395,11 @@ WORD *WINAPI GetCommandLineW(void)
 }
 
 /* not named DllMain: Watcom then references __DLLstart_ */
-/* x87 control word of a Win32 process: 53 bit precision, all
-   exceptions masked */
-static __inline__ void fp_init(void)
-{
-    unsigned short cw = 0x27F;
-
-    __asm__ __volatile__("fninit\n\tfldcw %0" : : "m"(cw));
-}
-
 BOOL WINAPI W32Main(HANDLE inst, DWORD reason, LPVOID reserved)
 {
     DWORD sel, tls;
 
     if (reason == 1) {
-        fp_init();
         sel = w32_tebinit(pinfo() ? mbase : 0,
                           GetCurrentProcessId(),
                           (DWORD)GetProcessHeap());

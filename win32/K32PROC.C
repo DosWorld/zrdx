@@ -66,7 +66,7 @@ static const struct {
     BYTE pf, reg, bit, need;
 } pftab[] = {
     {2, 0, 8, 0}, {3, 0, 23, 0}, {6, 0, 25, 1}, {7, 3, 31, 0},
-    {8, 0, 4, 0}, {10, 0, 26, 1}, {13, 1, 0, 1}, {14, 1, 13, 0},
+    {8, 0, 4, 0}, {10, 0, 26, 1}, {13, 1, 0, 1},
     {17, 1, 26, 2}, {36, 1, 9, 1}, {37, 1, 19, 1},
     {38, 1, 20, 1}, {39, 1, 28, 2}, {40, 2, 5, 2}
 };
@@ -107,18 +107,54 @@ void WINAPI GetStartupInfoA(DWORD *si)
     si[0] = 68;
 }
 
+/* 1 when EFLAGS.AC (bit 18) toggles: 486 or newer */
+static int has_ac(void)
+{
+    DWORD f1, f2;
+
+    __asm__ __volatile__(
+        "pushfl\n\tpopl %0\n\t"
+        "movl %0, %1\n\txorl $0x40000, %1\n\t"
+        "pushl %1\n\tpopfl\n\t"
+        "pushfl\n\tpopl %1\n\t"
+        "pushl %0\n\tpopfl"
+        : "=&r"(f1), "=&r"(f2) : : "cc");
+    return ((f1 ^ f2) & 0x40000UL) != 0;
+}
+
 void WINAPI GetSystemInfo(SysInfo *si)
 {
+    DWORD r[4], fam, mod, step;
     W32T("GetSystemInfo");
+
+    if (si == NULL)
+        return;
     w32_zero(si, sizeof(SysInfo));
     si->pagesize = 4096;
     si->minaddr = 0x10000UL;
     si->maxaddr = 0x7FFEFFFFUL;
     si->mask = 1;
     si->cpus = 1;
-    si->type = 586;
     si->granularity = 0x10000UL;
-    si->level = 5;
+    if (w32_cpuid(0, 0, r) && r[0] >= 1) {
+        w32_cpuid(1, 0, r);
+        fam = (r[0] >> 8) & 15;
+        if (fam == 15)
+            fam += (r[0] >> 20) & 0xFF;
+        mod = (r[0] >> 4) & 15;
+        if (fam == 6 || fam >= 15)
+            mod |= ((r[0] >> 16) & 15) << 4;
+        step = r[0] & 15;
+        si->level = (WORD)fam;
+        si->revision = (WORD)((mod << 8) | step);
+        si->type = fam >= 5 ? 586 : 486;
+    } else {
+        int i486 = has_ac();
+
+        si->level = i486 ? 4 : 3;
+        si->type = i486 ? 486 : 386;
+        si->revision = 0;
+    }
 }
 
 void WINAPI GlobalMemoryStatus(MemStatus *ms)

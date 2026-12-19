@@ -209,12 +209,12 @@ static long cmpxchg_op(volatile long *p, long v, long cmp)
 
 long WINAPI InterlockedIncrement(long *p)
 {
-    return xadd_op(p, 1) + 1;
+    return (long)((DWORD)xadd_op(p, 1) + 1);
 }
 
 long WINAPI InterlockedDecrement(long *p)
 {
-    return xadd_op(p, -1) - 1;
+    return (long)((DWORD)xadd_op(p, -1) - 1);
 }
 
 long WINAPI InterlockedExchange(long *p, long v)

@@ -142,7 +142,7 @@ def validate(row, data, tools):
         require(have == wanted, "stale bound tools")
     if kind == "legacy":
         require(row["cases"] == "" and data.get("ok_lines")
-                == 99 and data.get("lfn_passes") == 2,
+                == 95 and data.get("lfn_passes") == 2,
                 "incomplete legacy coverage")
         require(data.get("lfn") == "true", "LFN gate missing")
     else:

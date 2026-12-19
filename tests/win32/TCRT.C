@@ -89,7 +89,6 @@ void mainCRTStartup(void)
     int argc;
     char **argv, **env;
     void (__cdecl * tab[4])(void);
-    unsigned cw;
 
     CHECK(__getmainargs(&argc, &argv, &env, 0, 0) == 0);
     CHECK(argc == 4);

@@ -28,6 +28,9 @@ def main():
         shutil.rmtree(work)
     for name in ("src", "bin", "tests", "docs", "sdk", "win32"):
         shutil.copytree(ROOT / name, tree / name)
+    (tree / "assets").mkdir()
+    shutil.copy2(ROOT / "assets/RLINK.EXE",
+                 tree / "assets/RLINK.EXE")
     edit(tree / "src/segdefs.asm",
          "\r\n;%assign VENDOR 1", "\r\n%assign VENDOR 1")
     run([PY, tree / "tests/CHECK.PY", "--work", work / "sw1",

@@ -230,9 +230,8 @@ def main():
         command([sys.executable, "-I",
                  str(ROOT / "win32/BUILD.PY"),
                  "-o", str(work / "win32")], ROOT)
-        for dll in ("KERNEL32.DL", "MSVCRT.DL"):
-            shutil.copy2(work / "win32" / dll,
-                         work / "bin" / dll)
+        for dll in sorted((work / "win32").glob("*.DL")):
+            shutil.copy2(dll, work / "bin" / dll.name)
     shutil.copytree(ROOT / "tests", work / "tests",
                     dirs_exist_ok=True)
     config(work, "xms", False, lfn=args.lfn, core=args.core)
@@ -324,7 +323,7 @@ echo FAILED > STATUS.LOG
     for script, files in (("IMPCHK.PY", unpacked),
                           ("CPUCHK.PY", unpacked + dlls)):
         print(command([sys.executable,
-                       str(ROOT / "tests/build" / script)]
+                       str(ROOT / "tests/chk" / script)]
                       + files, ROOT), flush=True)
     if args.build_only:
         print("PASS build only", work, flush=True)

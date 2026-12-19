@@ -951,3 +951,184 @@ Project resumed (2026-12-16)
     (35024), stubs, zbind, zconf, KERNEL32.DL (56320),
     KERNELBA.DL. Not tested: real hardware, Windows.
   - Installed bin/: one rare failure under HDPMI32 (B66).
+
+[T142] Kernel fixes: Exception0DHandler (B67) and CR0.TS (B64)
+       (2026-12-17)
+  - src/prothand.asm: Exception0DHandler now restores
+    OffException0DFlag on nested #GP, checks #GP error code == 0
+    before decoding, and checks opcode bytes [esi] (0F4h/0Fh)
+    and [esi+1] (20h/22h) before reading [esi+2] (no ring-0 #PF
+    at an unmapped page boundary).
+  - src/nathost.asm: NativeClientExit clears CR0.TS (~8) in
+    OffPMCR0 so a killed client cannot leave TS set.
+  - src/segdefs.asm: Text budgets 8016 (PEMAX 8128, native
+    15712, SWAP 10496, native SWAP 18192); packed stubs stay
+    within 14848 / 19456.
+
+[T143] KERNEL32 fixes: X87OFF race (B68) and pit_c2 IF (B59)
+       (2026-12-17)
+  - win32/W32.H, K32TLS.C, K32TIME.C: shared w32_ints_off() and
+    w32_ints_back() using DPMI 0900h; pit_c2() uses them instead
+    of PUSHF/CLI/POPF so virtual IF is preserved under IOPL-0
+    hosts (HDPMI32).
+  - win32/K32EXA.ASM: _w32_resume guards X87OFF with DPMI 0900h
+    so IRQ 13 cannot race between _w32_x87pend and CR0 restore.
+
+[T144] CHECK.PY all DLLs (B62), cleanup, and regression tests
+       (2026-12-17)
+  - tests/CHECK.PY copies all 8 built *.DL into work/bin/.
+  - Removed stale win32/KERNELBA.DL.
+  - Added regression tests in tests/win32/TI386.C (B59),
+    tests/win32/TFPU.C and TESTFPU.PY (B67 gp_edge, B64 kill+ok,
+    B68 res, B59 pitif); verified old bin/ crashes on gp_edge.
+
+[T145] Code review, verification, bin/ refresh (B69), and docs
+       (2026-12-17)
+  - Neon code review found no defects after T142-T144.
+  - Passed in hidden windows: CHECK.PY (with LACK on QEMU,
+    IMPCHK, CPUCHK), TESTFPU.PY (18/18), TEST386.PY (2/2),
+    TESTSIM.PY (32/32), TESTWFS.PY, TESTTMP.PY, TESTDL.PY,
+    ALIGN.PY, SWAPRUN.PY --fail, SIZES.PY, MKCHECK.PY,
+    DOCCHECK.PY.
+  - Refreshed all 15 files in bin/ (all 8 386-clean *.DL,
+    zrdxdpmi.exe 35040, stubs, zbind, zconf); CPUCHK 8/8 ok.
+  - Updated docs/D09ABI.MD, docs/BUILD.MD, docs/WIN32.MD,
+    history.txt; closed B59, B62, B64, B67, B68, B69.
+
+[T146] Fix InitRXV 64 KB wrap (B61) and raise SWAP IText16
+       (2026-12-17)
+  - Root cause: InitRXV (src/realinit.asm) copied 1024 bytes
+    into SavedRealVectors and then zeroed
+    (OffLastInit - OffSavedRealVectors) / 2 words, overshooting
+    OffLastInit by 1024 bytes. In the SWAP PE host this wrapped
+    past 64 KB (0x10008 at IText16=2800, wiping PSP:0000..0007;
+    0x10018 at IText16=2816, wiping OldInt22 at PSP:000A and
+    hanging exit of the first ALIGN).
+  - Fixed InitRXV to zero OffLDTFree..OffFirstZeroInit (0 bytes
+    added; CriticalInitVCPI already zeroes FirstZeroInit..LastInit
+    in the shifted segment) with compile-time %error guards.
+  - Raised SWAP PE host IText16 budget from 2800 to 2864 in
+    src/segdefs.asm and removed the stale hang note.
+
+[T147] Code review, verification, bin/ refresh, and docs (B61)
+       (2026-12-17)
+  - Neon code review found no defects.
+  - Passed in hidden windows: SWAPRUN.PY (full RAW/XMS bound +
+    native, IText16=2864), SWAPRUN.PY --fail, CHECK.PY (with
+    LACK on QEMU), TEST386.PY, TESTSIM.PY, TESTDL.PY, TESTTMP.PY,
+    TESTWFS.PY, TESTFPU.PY (17/18 + hdpmi repeat ok, B66),
+    MKCHECK.PY, DOCCHECK.PY, CPUCHK.PY.
+  - Refreshed host/stubs/tools in bin/; updated docs/BUILD.MD,
+    docs/D09ABI.MD, history.txt; closed B61.
+
+[T148] KERNEL32 and crt386 fixes (B63, B70-B73, B77)
+       (2026-12-17)
+  - win32/K32PROC.C: GetSystemInfo reports CPU level/type/
+    revision from CPUID (with extended family/model) or
+    EFLAGS.AC (386/486) and guards NULL; removed 64-bit
+    PF_COMPARE_EXCHANGE128 (14) from IsProcessorFeaturePresent.
+  - win32/K32EXA.ASM, K32EXC.C, KERNEL32.C: _w32_fxbad now
+    jumps to .done (no #UD loop on XGETBV); moved FPU init to
+    _w32_fpinit under a temporary #NM handler in w32_excinit;
+    _w32_x87probe tests real CR0.MP|TS write/readback (EAX only)
+    and restores CR0 first.
+  - src/crt386.c: exit(255) if __getmainargs() fails.
+  - win32/K32TLS.C, W32.H: unsigned DWORD wrap in
+    InterlockedIncrement/Decrement; w32_ints_back skips INT 31h
+    when st == 0.
+
+[T149] DOCCHECK dot-dir skip (B78) and tests (B63, B70)
+       (2026-12-17)
+  - tests/build/DOCCHECK.PY: check_width skips hidden dot paths.
+  - tests/win32/TFPU.C, TESTFPU.PY, TI386.C: verified
+    GetSystemInfo on 386..max and IsProcessorFeaturePresent(14)
+    == FALSE.
+
+[T150] Code review, verification, bin/ refresh, and docs
+       (2026-12-17)
+  - Neon code review found no defects.
+  - Passed in hidden windows: CHECK.PY (with LACK on QEMU,
+    IMPCHK, CPUCHK 11/11), TEST386.PY (2/2), TESTFPU.PY (18/18),
+    TESTSIM.PY (32/32), TESTWFS.PY, TESTTMP.PY, TESTDL.PY,
+    DOCCHECK.PY (0 problems), MKCHECK.PY, CPUCHK.PY (8/8).
+  - Refreshed KERNEL32.DL, zbind.exe, zconf.exe in bin/;
+    updated docs/WIN32.MD, history.txt; closed B63, B70-B73,
+    B77, B78.
+
+[T151] Fix VENDOR Text budgets in src/segdefs.asm (B65)
+       (2026-12-18)
+  - src/segdefs.asm: check PEMAX (8128) before VENDOR and raise
+    VENDOR Text budget from 8018 to 8048 (non-VENDOR builds
+    unchanged).
+  - tests/dpmi/VENDRUN.PY: copy assets/RLINK.EXE into scratch
+    tree (matching SWAPRUN.PY).
+
+[T152] Use CR0.NE (#MF) for x87 errors when available (B66)
+       (2026-12-18)
+  - Root cause: HDPMI32 clears CR0.TS on every PM/RM switch
+    (IRQ 0 / INT 21h), dropping armed #NM traps and leaving
+    w32_x87pend stuck at 1.
+  - win32/K32EXA.ASM, K32EXC.C: probe CR0.NE under temporary
+    #GP handler (w32_nebad) when EXC_MF (16) is hooked and FPU
+    is present; use native #MF directly when CR0.NE is set or
+    sticks (restoring CR0.NE on exit if set by KERNEL32), else
+    fall back to IRQ 13 + #NM. Also re-arm CR0.MP|TS in
+    _w32_x87irq even when _w32_x87pend is already set.
+  - tests/win32/TFPU.C: use setjmp/longjmp in on_fpe (t_sig) so
+    returning from SIGFPE does not reload the faulting x87 state
+    under CR0.NE=1 / real hardware.
+
+[T153] Review, verification, bin/ refresh, docs, vcs commit
+       (2026-12-18)
+  - Neon code review found no defects.
+  - Passed in hidden windows: VENDRUN.PY (VENDOR build + QCHECK
+    RAW/XMS/VCPI), HDPMI32 stress (60/60 sig, 30/30 x87, 10/10
+    nest, 5/5 cont), TESTFPU.PY (18/18), CHECK.PY (with LACK on
+    QEMU, IMPCHK, CPUCHK 11/11), TEST386.PY (2/2), TESTSIM.PY
+    (32/32), MKCHECK.PY, CPUCHK.PY (8/8), DOCCHECK.PY.
+  - Refreshed bin/KERNEL32.DL (57344); updated docs/WIN32.MD,
+    docs/BACKLOG.TXT, history.txt; closed B65, B66.
+
+[T154] Rename tests/build/ to tests/chk/ for vcs tracking
+       (2026-12-18)
+  - Moved CPUCHK.PY, DOCCHECK.PY, IMPCHK.PY, MKCHECK.PY,
+    RLCHK.PY from tests/build/ to tests/chk/ so vcs tracks
+    them (vcs ignores directories named build).
+  - Updated tests/CHECK.PY, README.MD, docs/README.MD,
+    docs/BUILD.MD, docs/WIN32.MD, docs/DL.MD, docs/BACKLOG.TXT.
+  - Neon code review clean; verified DOCCHECK, MKCHECK, RLCHK,
+    CPUCHK (8/8), and CHECK.PY --bugs-only (IMPCHK ok, CPUCHK
+    11/11, PASS).
+
+[T155] Runner/build nits (B74) and prothand.asm comment (B75)
+       (2026-12-18)
+  - tests/win32/TESTFPU.PY: default HDPMI32 path now uses
+    ZRDX_DRIVE_C.
+  - tests/chk/CPUCHK.PY: OBJDUMP now uses MINGW_PREFIX.
+  - tests/win32/TEST386.PY: stage() raises FileNotFoundError on
+    missing FORMS instead of skipping silently.
+  - src/mkwin.py: clean up *.dl in src/ after install.
+  - src/prothand.asm: updated DebugService comment to reference
+    DebugMoves.
+
+[T156] Clean up tests (B76, B48) and update 99 -> 95 (B49)
+       (2026-12-18)
+  - tests/win32/TFPU.C: removed dead t_again() and family(),
+    kept t_ok() comment, checked (leaf1d & 0x7E) in t_pae().
+  - tests/win32/TCRT.C, TTLSD.C, TOPT.C: removed unused local
+    cw, suppressed unused param/static dir warnings while
+    keeping TLSDIR01 in .data, replaced 4 CHECK(1) with step++
+    (0 warnings under wcc386 -w4 -we).
+  - tests/dpmi/REPORT.PY, docs/BUILD.MD, docs/D09ABI.MD:
+    updated current ordinary campaign count from 99 to 95.
+
+[T157] Review, verification, docs, vcs commit and push
+       (2026-12-18)
+  - Neon code review found no defects.
+  - Verified in hidden windows: full CHECK.PY (RESULT.JSN
+    ok_lines=95, lfn_passes=2, IMPCHK ok, CPUCHK 11/11),
+    wcc386 -w4 -we (0 warnings), TEST386.PY (fast-fail + 2/2
+    ok), TESTFPU.PY (hdpmi, 486_raw, Haswell-noTSX_xms,
+    cont_Haswell-noTSX_xms ok), DOCCHECK, MKCHECK, RLCHK,
+    CPUCHK (MINGW_PREFIX). bin/ unchanged; closed B48, B49,
+    B74, B75, B76.

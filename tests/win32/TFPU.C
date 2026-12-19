@@ -12,6 +12,7 @@
  */
 #include <windows.h>
 #include <float.h>
+#include <setjmp.h>
 #include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -55,6 +56,13 @@ static LONG WINAPI flt(EXCEPTION_POINTERS *p)
     return -1;
 }
 
+static int dpmi_if(int ax)
+{
+    __asm__ __volatile__("int $0x31" : "+a"(ax) : : "memory",
+                         "cc");
+    return ax & 1;
+}
+
 static void cpuid(DWORD leaf, DWORD *r)
 {
     r[2] = 0;
@@ -64,29 +72,24 @@ static void cpuid(DWORD leaf, DWORD *r)
                          : "a"(leaf));
 }
 
-static int cpuid_present(void)
+static int eflags_toggle(DWORD bit)
 {
     DWORD a, b;
 
     __asm__ __volatile__("pushfl\n\t popl %0\n\t"
                          "movl %0, %1\n\t"
-                         "xorl $0x200000, %0\n\t"
+                         "xorl %2, %0\n\t"
                          "pushl %0\n\t popfl\n\t"
                          "pushfl\n\t popl %0\n\t"
                          "pushl %1\n\t popfl\n\t"
                          "xorl %1, %0"
-                         : "=&r"(a), "=&r"(b));
-    return (a & 0x200000UL) != 0;
+                         : "=&r"(a), "=&r"(b) : "ir"(bit));
+    return (a & bit) != 0;
 }
 
-static int family(void)
+static int cpuid_present(void)
 {
-    DWORD r[4];
-
-    if (!has_cpuid)
-        return 4;
-    cpuid(1, r);
-    return (r[0] >> 8) & 15;
+    return eflags_toggle(0x200000UL);
 }
 
 static void read_leaves(void)
@@ -220,12 +223,60 @@ static void t_hlt(void)
     report("hlt", 1);
 }
 
+/* B67: unmapped page edge + non-zero #GP OffException0DFlag */
+static void t_gp_edge(void)
+{
+    BYTE *p1, *p2;
+    DWORD a = 0;
+    int ok;
+
+    p1 = (BYTE *)VirtualAlloc(NULL, 4096, MEM_COMMIT,
+                              PAGE_READWRITE);
+    p2 = (BYTE *)VirtualAlloc(NULL, 4096, MEM_COMMIT,
+                              PAGE_READWRITE);
+    if (!p1 || !p2) {
+        if (p1)
+            VirtualFree(p1, 0, MEM_RELEASE);
+        if (p2)
+            VirtualFree(p2, 0, MEM_RELEASE);
+        report("gp_edge", 0);
+        return;
+    }
+    if ((DWORD)p2 == (DWORD)p1 + 4096) {
+        VirtualFree(p2, 0, MEM_RELEASE);
+        p2 = NULL;
+    }
+    p1[4094] = 0x0F;
+    p1[4095] = 0x06;
+    g_hits = 0;
+    g_act = A_SKIP;
+    __asm__ __volatile__("movl $1f, %0\n\t jmp *%1\n1:"
+                         : "=m"(g_resume)
+                         : "r"(p1 + 4094)
+                         : "memory", "cc");
+    ok = g_hits == 1 && g_code == 0xC0000005UL;
+    VirtualFree(p1, 0, MEM_RELEASE);
+    if (p2)
+        VirtualFree(p2, 0, MEM_RELEASE);
+
+    FAULT("movl $0xFFF8, %%eax\n\t movw %%ax, %%ds");
+    ok &= g_hits == 1 && g_code == 0xC0000005UL;
+    g_hits = 0;
+    g_act = A_SKIP;
+    __asm__ __volatile__("movl $1f, %0\n\t"
+                         "movl %%cr0, %%eax\n1:"
+                         : "=m"(g_resume), "+a"(a)
+                         : : "memory");
+    ok &= !g_hits && (a & 1);
+    report("gp_edge", ok);
+}
+
 /* PAE, SMEP and SMAP were set before the start (raw, xms) */
 static void t_pae(void)
 {
     DWORD c;
 
-    if (family() < 5) {
+    if (!(leaf1d & 0x7E)) {
         printf("T pae skip\n");
         return;
     }
@@ -237,7 +288,7 @@ static const struct {
     BYTE pf, reg, bit, need;
 } pftab[] = {
     {2, 0, 8, 0}, {3, 0, 23, 0}, {6, 0, 25, 1}, {7, 3, 31, 0},
-    {8, 0, 4, 0}, {10, 0, 26, 1}, {13, 1, 0, 1}, {14, 1, 13, 0},
+    {8, 0, 4, 0}, {10, 0, 26, 1}, {13, 1, 0, 1},
     {17, 1, 26, 2}, {36, 1, 9, 1}, {37, 1, 19, 1},
     {38, 1, 20, 1}, {39, 1, 28, 2}, {40, 2, 5, 2}
 };
@@ -246,7 +297,8 @@ static void t_pf(void)
 {
     BOOL (WINAPI * fn)(DWORD);
     DWORD src[4], pf, want;
-    int i, ok = 1, sse, avx;
+    unsigned i;
+    int ok = 1, sse, avx;
 
     fn = (BOOL (WINAPI *)(DWORD))GetProcAddress(
         GetModuleHandleA("KERNEL32.DLL"),
@@ -263,7 +315,7 @@ static void t_pf(void)
     avx = avx_runs();
     for (pf = 0; pf < 64; pf++) {
         want = 0;
-        for (i = 0; i < 14; i++)
+        for (i = 0; i < sizeof pftab / sizeof pftab[0]; i++)
             if (pftab[i].pf == pf)
                 want = (src[pftab[i].reg] >> pftab[i].bit & 1)
                     && (pftab[i].need == 0
@@ -275,6 +327,61 @@ static void t_pf(void)
         }
     }
     report("pf", ok);
+}
+
+/* B59: GetTickCount and QPC preserve virtual IF */
+static void t_pitif(void)
+{
+    LARGE_INTEGER q;
+    int ok = 1, s;
+
+    for (s = 1; s >= 0; s--) {
+        dpmi_if(0x900 + s);
+        GetTickCount();
+        ok &= dpmi_if(0x902) == s;
+        ok &= QueryPerformanceCounter(&q) != 0;
+        ok &= dpmi_if(0x902) == s;
+    }
+    dpmi_if(0x901);
+    report("pitif", ok);
+}
+
+/* B63: GetSystemInfo CPU level, type, revision, NULL guard */
+static void t_sysinfo(void)
+{
+    SYSTEM_INFO si;
+    DWORD r[4], fam, mod = 0, step = 0, want_type;
+    int ok = 1, got_id = 0;
+
+    GetSystemInfo(NULL);
+    memset(&si, 0xAA, sizeof si);
+    GetSystemInfo(&si);
+    fam = eflags_toggle(0x40000UL) ? 4 : 3;
+    if (has_cpuid) {
+        cpuid(0, r);
+        if (r[0] >= 1) {
+            cpuid(1, r);
+            fam = (r[0] >> 8) & 15;
+            mod = (r[0] >> 4) & 15;
+            step = r[0] & 15;
+            if (fam == 6 || fam >= 15)
+                mod |= ((r[0] >> 16) & 15) << 4;
+            if (fam == 15)
+                fam += (r[0] >> 20) & 0xFF;
+            got_id = 1;
+        }
+    }
+    want_type = fam >= 5 ? 586 : fam == 4 ? 486 : 386;
+    ok &= si.wProcessorLevel == fam;
+    ok &= si.dwProcessorType == want_type;
+    if (got_id)
+        ok &= si.wProcessorRevision == ((mod << 8) | step);
+    if (!ok)
+        printf("INFO si lvl=%u(%lu) type=%lu(%lu) "
+               "rev=%04X(%04lX)\n", si.wProcessorLevel, fam,
+               si.dwProcessorType, want_type,
+               si.wProcessorRevision, (mod << 8) | step);
+    report("sysinfo", ok);
 }
 
 /* ---- x87 errors ---- */
@@ -403,6 +510,41 @@ static LONG WINAPI flt_ts(EXCEPTION_POINTERS *p)
     return flt(p);
 }
 
+static LONG WINAPI flt_res(EXCEPTION_POINTERS *p)
+{
+    if (p->ExceptionRecord->ExceptionCode == 0xC0000094UL) {
+        g_hits++;
+        __asm__ __volatile__("fninit\n\t pushl $0x37B\n\t"
+                             "fldcw (%%esp)\n\t"
+                             "addl $4, %%esp\n\t"
+                             "fld1\n\t fdivl %0\n\t"
+                             "nop\n\t nop\n\t nop\n\t"
+                             "nop\n\t nop\n\t nop"
+                             : : "m"(zero) : "memory");
+        p->ContextRecord->Eip = g_resume;
+        return -1;
+    }
+    return flt(p);
+}
+
+/* B68: pending x87 IRQ disarmed on w32_resume */
+static void t_res(void)
+{
+    DWORD cr0;
+    int ifv;
+
+    g_hits = 0;
+    __asm__ __volatile__("movl $1f, %0\n\t"
+                         "xorl %%ecx, %%ecx\n\t"
+                         "divl %%ecx\n1:"
+                         : "=m"(g_resume) :
+                         : "eax", "ecx", "edx", "memory");
+    ifv = dpmi_if(0x902);
+    __asm__ __volatile__("movl %%cr0, %%eax" : "=a"(cr0));
+    __asm__ __volatile__("fninit");
+    report("x87_res", g_hits == 1 && ifv == 1 && !(cr0 & 8));
+}
+
 static void t_xmm(void)
 {
     static BYTE pat[16] = { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11,
@@ -426,43 +568,48 @@ static void t_xmm(void)
            && (noerr || g_hits == 1));
 }
 
-static int sigs;
+static volatile int sigs;
+static jmp_buf fpe_jb;
 
 static void on_fpe(int sig)
 {
     sigs++;
     _fpreset();
+    longjmp(fpe_jb, 1);
 }
 
 static void t_sig(void)
 {
     signal(SIGFPE, on_fpe);
     g_hits = 0;
-    x87_op(3);
+    if (!setjmp(fpe_jb))
+        x87_op(3);
     report("x87_sig", noerr ? !sigs : sigs == 1);
 }
 
 /* a masked default environment: no exception at all */
-static void t_again(void)
-{
-    WORD sw;
-
-    g_hits = 0;
-    g_act = A_KEEP;
-    __asm__ __volatile__("fninit\n\t pushl $0x37B\n\t"
-                         "fldcw (%%esp)\n\t addl $4, %%esp\n\t"
-                         "fld1\n\t fdivl %1\n\t fwait\n\t" TAIL
-                         "fnstsw %0\n\t fninit"
-                         : "=m"(sw) : "m"(zero));
-    printf("INFO again hits=%lu sw=%X\n", g_hits, sw);
-}
-
 static void t_ok(void)
 {
+    DWORD cr0 = 0;
+
+    if (!hosth)
+        __asm__ __volatile__("movl %%cr0, %%eax" : "=a"(cr0));
     g_hits = 0;
     __asm__ __volatile__("fninit\n\t fld1\n\t fdivl %0\n\t"
                          "fwait\n\t fninit" : : "m"(zero));
-    report("x87_ok", !g_hits);
+    report("x87_ok", !g_hits && (hosth || !(cr0 & 8)));
+}
+
+static void t_kill(void)
+{
+    printf("T x87_kill start\n");
+    fflush(stdout);
+    __asm__ __volatile__("movl %%cr0, %%eax\n\t"
+                         "orl $8, %%eax\n\t"
+                         "movl %%eax, %%cr0\n\t"
+                         "movl $0x4C00, %%eax\n\t"
+                         "int $0x21"
+                         : : : "eax");
 }
 
 static void t_exitp(void)
@@ -494,8 +641,9 @@ int main(int argc, char **argv)
     setvbuf(stdout, NULL, _IONBF, 0);
     read_leaves();
     if (strcmp(t, "sig") && strcmp(t, "die"))
-        SetUnhandledExceptionFilter(strcmp(t, "ts") ? flt
-                                    : flt_ts);
+        SetUnhandledExceptionFilter(
+            !strcmp(t, "ts") ? flt_ts
+            : !strcmp(t, "res") ? flt_res : flt);
     if (!strcmp(t, "cr")) {
         if (hosth)
             t_crn_eax();
@@ -503,6 +651,8 @@ int main(int argc, char **argv)
             t_crn();
         t_cr3();
         t_hlt();
+        if (!hosth)
+            t_gp_edge();
     } else if (!strcmp(t, "crn"))
         t_crn();
     else if (!strcmp(t, "cr3"))
@@ -511,18 +661,20 @@ int main(int argc, char **argv)
         t_hlt();
     else if (!strcmp(t, "pae"))
         t_pae();
-    else if (!strcmp(t, "pf"))
+    else if (!strcmp(t, "pf")) {
         t_pf();
-    else if (!strcmp(t, "x87")) {
+        t_pitif();
+        t_sysinfo();
+    } else if (!strcmp(t, "x87")) {
         for (i = 0; i < 7; i++)
             t_x87(i);
         t_xmm();
     } else if (!strcmp(t, "ts"))
         t_ts();
+    else if (!strcmp(t, "res"))
+        t_res();
     else if (!strcmp(t, "cont"))
         t_cont();
-    else if (!strcmp(t, "again"))
-        t_again();
     else if (!strcmp(t, "xmm"))
         t_xmm();
     else if (t[0] == 'x' && t[1] >= '0' && t[1] <= '6')
@@ -535,6 +687,8 @@ int main(int argc, char **argv)
         printf("T x87_die %s\n", noerr ? "ok" : "FAIL");
     } else if (!strcmp(t, "exit"))
         t_exitp();
+    else if (!strcmp(t, "kill"))
+        t_kill();
     else if (!strcmp(t, "nest"))
         t_nest();
     else if (!strcmp(t, "ok"))

@@ -262,7 +262,7 @@ static void memstr_tests(void)
             }
         }
     }
-    CHECK(1);
+    step++;
 
     /* 2. memmove forward and backward overlapping copies */
     for (off = 0; off <= 13; off++) {
@@ -298,7 +298,7 @@ static void memstr_tests(void)
                 fail();
         }
     }
-    CHECK(1);
+    step++;
 
     /*
      * 3. memset across alignments 0..7, lengths 0..65,
@@ -325,7 +325,7 @@ static void memstr_tests(void)
                     fail();
         }
     }
-    CHECK(1);
+    step++;
 
     /*
      * 4. memcmp unsigned ordering & dword-boundary differences
@@ -352,7 +352,7 @@ static void memstr_tests(void)
             }
         }
     }
-    CHECK(1);
+    step++;
 
     /* 5. memchr */
     for (i = 0; i < 40; i++)

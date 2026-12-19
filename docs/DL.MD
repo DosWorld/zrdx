@@ -337,7 +337,7 @@ to `LOCK XADD` (call the KERNEL32 function through
 libraries may have them. A `.DL` module linked with the MinGW
 `DllMainCRTStartup` has the same `LOCK CMPXCHG`: link it
 freestanding (see the `.DL` recipe). Check the result with
-`python tests/build/CPUCHK.PY APP.EXE`.
+`python tests/chk/CPUCHK.PY APP.EXE`.
 
 ### `.DL` Backend Library Build Recipe
 
@@ -561,7 +561,7 @@ which provides LFN).
   - *Build*: same
 
 The tools import only `KERNEL32` and `MSVCRT` functions exported
-by ZRDX's DLLs (`tests/build/IMPCHK.PY`). `zbind.exe` reads the
+by ZRDX's DLLs (`tests/chk/IMPCHK.PY`). `zbind.exe` reads the
 stubs from its own directory. See `docs/BUILD.MD` for the
 bootstrap order.
 

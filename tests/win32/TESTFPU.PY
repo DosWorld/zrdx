@@ -25,7 +25,9 @@ import tempfile
 
 HERE = Path(__file__).resolve().parent
 SIM = runpy.run_path(str(HERE / "TESTSIM.PY"))
-HDPMI = "/Users/admin/dosbox-x/C/HX/BIN/HDPMI32.EXE"
+HDPMI = str(Path(os.environ.get(
+    "ZRDX_DRIVE_C", "/Users/admin/dosbox-x/C"))
+    / "HX/BIN/HDPMI32.EXE")
 X87 = ("ie", "de", "ze", "oe", "ue", "pe")
 # QEMU -cpu, backends, SSE state, CR4 to set before the start
 QEMU_CPUS = (
@@ -53,13 +55,16 @@ def runs_for(mode, pae, hd=False, only=None):
     # sig and ts load an error back into the FPU and QEMU then
     # ignores later errors until it is reset (the busy latch):
     # last. cont does the same: a machine of its own.
-    out += [r(n, n) for n in ("pf", "x87", "die", "exit", "ok",
-                              "nest")]
+    seq = ["pf", "x87", "die", "exit"]
+    if not hd:
+        seq.append("kill")
+    seq += ["ok", "nest"]
+    out += [r(n, n) for n in seq]
     # bound with stub-pmx.exe: the host is the one in the stub
     out += [("bind", "ZBIND -c -y TFPU.EXE TFPUB.EXE"),
             ("bcr", "TFPUB.EXE cr " + mode),
             ("bx87", "TFPUB.EXE x3 " + mode)]
-    out += [r(n, n) for n in ("sig", "ts")]
+    out += [r(n, n) for n in ("sig", "ts", "res")]
     return tuple(out)
 
 
@@ -75,15 +80,15 @@ def tests(text):
 def expect(name, mode, sse, hd):
     """test -> result of one run."""
     err = mode[1] == "e"
-    one = {"cr": ("crn", "cr3", "cr3w", "hlt"),
-           "bcr": ("crn", "cr3", "cr3w", "hlt"),
-           "pae": ("pae",), "pae2": ("pae",), "pf": ("pf",),
-           "ts": ("x87_ts",), "sig": ("x87_sig",),
-           "cont": ("x87_cont",),
-           "ok": ("x87_ok",)}
+    one = {"cr": ("crn", "cr3", "cr3w", "hlt", "gp_edge"),
+           "bcr": ("crn", "cr3", "cr3w", "hlt", "gp_edge"),
+           "pae": ("pae",), "pae2": ("pae",),
+           "pf": ("pf", "pitif", "sysinfo"), "ts": ("x87_ts",),
+           "res": ("x87_res",), "sig": ("x87_sig",),
+           "cont": ("x87_cont",), "ok": ("x87_ok",)}
     if name in one:
         return {t: "ok" for t in one[name]
-                if not (hd and t == "cr3w")}
+                if not (hd and t in ("cr3w", "gp_edge"))}
     if name == "x87":
         d = {"x87_" + t: "ok" for t in X87}
         d["x87_xmm"] = "ok" if sse else "skip"
@@ -105,6 +110,8 @@ def judge(name, text, mode, sse, cpu, hd):
         return [] if want in text else ["die: " + want]
     if name == "exit":
         return [] if "T x87_exit start" in text else ["exit"]
+    if name == "kill":
+        return [] if "T x87_kill start" in text else ["kill"]
     want = expect(name, mode, sse, hd)
     if name in ("pae", "pae2") and cpu == "486":
         return []
